@@ -1,0 +1,33 @@
+package com.platform.storefront.domain.client;
+
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbBean;
+import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbPartitionKey;
+import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbSecondaryPartitionKey;
+
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+@DynamoDbBean
+public class ClientItem {
+
+    public static final String BY_SUBJECT_INDEX = "by-subject";
+
+    private String clientId;
+    private String email;
+    private String name;
+    private String priceTypeId;
+    private String subjectId;
+
+    @DynamoDbPartitionKey
+    public String getClientId() {
+        return clientId;
+    }
+
+    @DynamoDbSecondaryPartitionKey(indexNames = BY_SUBJECT_INDEX)
+    public String getSubjectId() {
+        return subjectId;
+    }
+}

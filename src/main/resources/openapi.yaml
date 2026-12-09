@@ -1,0 +1,426 @@
+openapi: 3.0.3
+info:
+  title: Storefront API
+  version: 1.0.0
+  description: >
+    Customer API for browsing the catalog, placing and tracking orders, and
+    requesting reports. Money, coefficients and quantities are decimal strings.
+    Lists are paged with an opaque cursor. Errors are returned as
+    `application/problem+json`.
+servers:
+  - url: /
+security:
+  - bearerAuth: []
+tags:
+  - name: Catalog
+  - name: Orders
+  - name: Reports
+paths:
+  /folders:
+    get:
+      tags: [Catalog]
+      operationId: listFolders
+      summary: List the folder tree
+      description: Top-level folders are the roots, siblings are sorted by name.
+      responses:
+        '200':
+          description: Folder tree
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FolderTree'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /folders/{folderId}/products:
+    get:
+      tags: [Catalog]
+      operationId: listFolderProducts
+      summary: List the products of a folder
+      description: Returns 400 for an invalid limit or cursor and 404 when the folder does not exist.
+      parameters:
+        - $ref: '#/components/parameters/FolderId'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: One page of products
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /products/{productId}:
+    get:
+      tags: [Catalog]
+      operationId: getProduct
+      summary: Get a product
+      description: Returns 404 when the product does not exist or has no price for the caller.
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+      responses:
+        '200':
+          description: The product
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /orders:
+    post:
+      tags: [Orders]
+      operationId: placeOrder
+      summary: Place an order
+      description: The order is accepted for processing; its result is available through the order resource. Returns 400 for invalid lines, an unknown product or unit, or a product that is not available to the caller.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlaceOrderRequest'
+      responses:
+        '202':
+          description: Order accepted for processing
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderReference'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    get:
+      tags: [Orders]
+      operationId: listOrders
+      summary: List the caller's orders, newest first
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: One page of orders
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /orders/{orderId}:
+    get:
+      tags: [Orders]
+      operationId: getOrder
+      summary: Get an order
+      parameters:
+        - $ref: '#/components/parameters/OrderId'
+      responses:
+        '200':
+          description: The order
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /reports:
+    post:
+      tags: [Reports]
+      operationId: requestReport
+      summary: Request a report
+      description: The report is generated asynchronously. Returns 400 when `from` is after `to`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReportRequest'
+      responses:
+        '202':
+          description: Report requested
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportReference'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    FolderId:
+      name: folderId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ProductId:
+      name: productId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    OrderId:
+      name: orderId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    Cursor:
+      name: cursor
+      in: query
+      description: Opaque cursor taken from `nextCursor` of the previous page.
+      schema:
+        type: string
+  responses:
+    BadRequest:
+      description: The request is malformed or fails validation
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Unauthorized:
+      description: The bearer token is missing or invalid
+    Forbidden:
+      description: The caller is not a known client
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    NotFound:
+      description: The requested resource does not exist
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+  schemas:
+    Quantity:
+      type: string
+      description: Positive decimal, up to 9 integer and 3 fractional digits.
+      pattern: '^(?!0+(\.0+)?$)\d{1,9}(\.\d{1,3})?$'
+      example: '2'
+    Coefficient:
+      type: string
+      description: Positive decimal, up to 9 integer and 3 fractional digits.
+      pattern: '^(?!0+(\.0+)?$)\d{1,9}(\.\d{1,3})?$'
+      example: '12'
+    Money:
+      type: string
+      description: Non-negative decimal, up to 10 integer and 2 fractional digits.
+      pattern: '^\d{1,10}(\.\d{1,2})?$'
+      example: '850.00'
+    FolderTree:
+      type: object
+      required: [folders]
+      properties:
+        folders:
+          type: array
+          items:
+            $ref: '#/components/schemas/FolderNode'
+    FolderNode:
+      type: object
+      required: [id, name, children]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        children:
+          type: array
+          items:
+            $ref: '#/components/schemas/FolderNode'
+    ProductUnit:
+      type: object
+      required: [unitId, name, coefficient, base, unitPrice]
+      properties:
+        unitId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        coefficient:
+          $ref: '#/components/schemas/Coefficient'
+        base:
+          type: boolean
+        unitPrice:
+          $ref: '#/components/schemas/Money'
+    Product:
+      type: object
+      required: [id, name, description, folderId, units]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+        folderId:
+          type: string
+          format: uuid
+        units:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProductUnit'
+    ProductPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Product'
+        nextCursor:
+          type: string
+          description: Omitted on the last page.
+    PlaceOrderRequest:
+      type: object
+      required: [lines]
+      properties:
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/PlaceOrderLine'
+    PlaceOrderLine:
+      type: object
+      required: [productId, unitId, quantity]
+      properties:
+        productId:
+          type: string
+          format: uuid
+        unitId:
+          type: string
+          format: uuid
+        quantity:
+          $ref: '#/components/schemas/Quantity'
+    OrderReference:
+      type: object
+      required: [orderId]
+      properties:
+        orderId:
+          type: string
+          format: uuid
+    OrderStatus:
+      type: string
+      enum: [PENDING, ACCEPTED, REJECTED]
+    OrderLine:
+      type: object
+      required: [productId, unitName, coefficient, quantity, unitPrice]
+      properties:
+        productId:
+          type: string
+          format: uuid
+        unitName:
+          type: string
+        coefficient:
+          $ref: '#/components/schemas/Coefficient'
+        quantity:
+          $ref: '#/components/schemas/Quantity'
+        unitPrice:
+          $ref: '#/components/schemas/Money'
+    Order:
+      type: object
+      required: [id, status, createdAt, lines]
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+        rejectReason:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderLine'
+    OrderPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Order'
+        nextCursor:
+          type: string
+          description: Omitted on the last page.
+    ReportRequest:
+      type: object
+      required: [reportType, from, to]
+      properties:
+        reportType:
+          type: string
+          enum: [sales-by-product]
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+    ReportReference:
+      type: object
+      required: [requestId]
+      properties:
+        requestId:
+          type: string
+          format: uuid
+    Problem:
+      type: object
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri

@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [develop]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    concurrency:
+      group: ci-build-${{ github.ref }}
+      cancel-in-progress: true
+    uses: ./.github/workflows/build.yml
+    with:
+      build-image: ${{ github.event_name == 'push' }}
+
+  deploy-dev:
+    name: Deploy to development (disabled until the development environment exists)
+    if: false && github.event_name == 'push' && github.ref == 'refs/heads/develop'
+    needs: build
+    uses: ./.github/workflows/deploy.yml
+    with:
+      environment: development
+    permissions:
+      id-token: write
+
+  pages:
+    name: Publish API reference to GitHub Pages
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Assemble site
+        run: |
+          mkdir site
+          cp .github/pages/index.html site/index.html
+          cp src/main/resources/openapi.yaml site/openapi.yaml
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v5

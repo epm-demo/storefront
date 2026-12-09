@@ -1,0 +1,94 @@
+spring:
+  application:
+    name: storefront
+  mvc:
+    problemdetails:
+      enabled: true
+  messages:
+    basename: messages
+    fallback-to-system-locale: false
+  data:
+    redis:
+      host: ${STOREFRONT_REDIS_HOST:127.0.0.1}
+      port: ${STOREFRONT_REDIS_PORT:6379}
+      timeout: ${STOREFRONT_REDIS_TIMEOUT:500ms}
+      connect-timeout: ${STOREFRONT_REDIS_CONNECT_TIMEOUT:500ms}
+  cloud:
+    aws:
+      endpoint: ${STOREFRONT_AWS_ENDPOINT:http://127.0.0.1:5000}
+      region:
+        static: ${STOREFRONT_AWS_REGION:us-east-1}
+      credentials:
+        access-key: ${STOREFRONT_AWS_ACCESS_KEY_ID:test}
+        secret-key: ${STOREFRONT_AWS_SECRET_ACCESS_KEY:test}
+      sqs:
+        queue-not-found-strategy: fail
+        listener:
+          max-messages-per-poll: ${STOREFRONT_CONSUMER_MAX_MESSAGES:10}
+          poll-timeout: ${STOREFRONT_CONSUMER_WAIT_TIME:10s}
+
+logging:
+  structured:
+    format:
+      console: ecs
+
+storefront:
+  aws:
+    topic-arn: ${STOREFRONT_TOPIC_ARN:}
+    topic-name: ${STOREFRONT_TOPIC_NAME:events}
+    queue-name: ${STOREFRONT_QUEUE_NAME:storefront}
+  dynamodb:
+    tables:
+      folders: ${STOREFRONT_TABLE_FOLDERS:storefront-folders}
+      products: ${STOREFRONT_TABLE_PRODUCTS:storefront-products}
+      clients: ${STOREFRONT_TABLE_CLIENTS:storefront-clients}
+      orders: ${STOREFRONT_TABLE_ORDERS:storefront-orders}
+      outbox: ${STOREFRONT_TABLE_OUTBOX:storefront-outbox}
+  security:
+    issuer-uri: ${STOREFRONT_JWT_ISSUER_URI:https://cognito-idp.us-east-1.amazonaws.com/us-east-1_3e53dab732716ad45c23a607b1f2d9b881486debd886e}
+    jwk-set-uri: ${STOREFRONT_JWT_JWK_SET_URI:http://127.0.0.1:5000/us-east-1_3e53dab732716ad45c23a607b1f2d9b881486debd886e/.well-known/jwks.json}
+  cognito:
+    user-pool-id: ${STOREFRONT_COGNITO_USER_POOL_ID:us-east-1_3e53dab732716ad45c23a607b1f2d9b881486debd886e}
+  outbox:
+    enabled: ${STOREFRONT_OUTBOX_ENABLED:true}
+    poll-interval: ${STOREFRONT_OUTBOX_POLL_INTERVAL:1s}
+    batch-size: ${STOREFRONT_OUTBOX_BATCH_SIZE:25}
+  consumer:
+    enabled: ${STOREFRONT_CONSUMER_ENABLED:true}
+  cache:
+    folder-tree-ttl: ${STOREFRONT_CACHE_FOLDER_TREE_TTL:30s}
+    client-ttl: ${STOREFRONT_CACHE_CLIENT_TTL:60s}
+    product-page-ttl: ${STOREFRONT_CACHE_PRODUCT_PAGE_TTL:10m}
+  ai:
+    project-id: ${STOREFRONT_VERTEX_PROJECT_ID:}
+    location: ${STOREFRONT_VERTEX_LOCATION:global}
+    model: ${STOREFRONT_AI_MODEL:gemini-3.1-flash-lite}
+    thinking-level: ${STOREFRONT_AI_THINKING_LEVEL:LOW}
+    timeout: ${STOREFRONT_AI_TIMEOUT:30s}
+    max-attempts: ${STOREFRONT_AI_MAX_ATTEMPTS:2}
+    circuit-breaker:
+      sliding-window-size: ${STOREFRONT_AI_CB_SLIDING_WINDOW_SIZE:10}
+      minimum-number-of-calls: ${STOREFRONT_AI_CB_MINIMUM_CALLS:5}
+      failure-rate-threshold: ${STOREFRONT_AI_CB_FAILURE_RATE:50}
+      wait-in-open-state: ${STOREFRONT_AI_CB_WAIT_IN_OPEN_STATE:30s}
+      half-open-calls: ${STOREFRONT_AI_CB_HALF_OPEN_CALLS:2}
+    prompt:
+      system: Match the customer's search text to the catalog folders and answer with folder ids only.
+      user-template: "Search text: {query}"
+      examples:
+        - input: red apples
+          output: "[]"
+
+---
+spring:
+  config:
+    activate:
+      on-profile: local
+
+logging:
+  structured:
+    format:
+      console:
+  level:
+    com.platform.storefront: DEBUG
+    org.springframework.security: DEBUG
