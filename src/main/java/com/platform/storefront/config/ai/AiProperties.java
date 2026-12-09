@@ -19,6 +19,7 @@ public record AiProperties(
         @NotBlank String thinkingLevel,
         @NotNull Duration timeout,
         @Positive int maxAttempts,
+        @NotNull Duration retryWait,
         @NotNull @Valid CircuitBreaker circuitBreaker,
         @NotNull @Valid Prompt prompt) {
 

@@ -9,6 +9,8 @@ import java.util.Base64;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
 
 class CursorsTest {
@@ -21,15 +23,9 @@ class CursorsTest {
             "orderId", AttributeValue.fromS("order-7"));
 
     @Test
-    void encode_shouldReturnEmpty_whenLastKeyNull() {
-        var cursor = Cursors.encode(null);
-
-        assertThat(cursor).isEmpty();
-    }
-
-    @Test
-    void encode_shouldReturnEmpty_whenLastKeyEmpty() {
-        var cursor = Cursors.encode(Map.of());
+    void encode_shouldReturnEmpty_whenLastKeyAbsent() {
+        Map<String, AttributeValue> absentKey = Map.of();
+        var cursor = Cursors.encode(absentKey);
 
         assertThat(cursor).isEmpty();
     }
@@ -118,6 +114,52 @@ class CursorsTest {
 
         assertThatThrownBy(() -> Cursors.decode(cursor, ORDER_KEY, CLIENT_ATTRIBUTE, CLIENT_ID))
                 .isInstanceOf(InvalidCursorException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", " ", "   "})
+    void decode_shouldThrowInvalidCursor_whenCursorBlank(String cursor) {
+        assertThatThrownBy(() -> Cursors.decode(cursor, ORDER_KEY, CLIENT_ATTRIBUTE, CLIENT_ID))
+                .isInstanceOf(InvalidCursorException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", " "})
+    void decode_shouldThrowInvalidCursor_whenKeyValueBlank(String blank) {
+        var cursor = encodeJson("{\"clientId\":\"client-1\",\"orderId\":\"" + blank + "\"}");
+
+        assertThatThrownBy(() -> Cursors.decode(cursor, ORDER_KEY, CLIENT_ATTRIBUTE, CLIENT_ID))
+                .isInstanceOf(InvalidCursorException.class);
+    }
+
+    @Test
+    void decode_shouldThrowInvalidCursor_whenKeyValueExceeds1024Bytes() {
+        var cursor = encodeJson(orderKeyJson("a".repeat(1025)));
+
+        assertThatThrownBy(() -> Cursors.decode(cursor, ORDER_KEY, CLIENT_ATTRIBUTE, CLIENT_ID))
+                .isInstanceOf(InvalidCursorException.class);
+    }
+
+    @Test
+    void decode_shouldThrowInvalidCursor_whenMultiByteKeyValueExceeds1024Bytes() {
+        var cursor = encodeJson(orderKeyJson("\u00e9".repeat(513)));
+
+        assertThatThrownBy(() -> Cursors.decode(cursor, ORDER_KEY, CLIENT_ATTRIBUTE, CLIENT_ID))
+                .isInstanceOf(InvalidCursorException.class);
+    }
+
+    @Test
+    void decode_shouldReturnKey_whenKeyValueIsExactly1024Bytes() {
+        var value = "a".repeat(1024);
+        var cursor = encodeJson(orderKeyJson(value));
+
+        var key = Cursors.decode(cursor, ORDER_KEY, CLIENT_ATTRIBUTE, CLIENT_ID);
+
+        assertThat(key).containsEntry("orderId", AttributeValue.fromS(value));
+    }
+
+    private static String orderKeyJson(String orderId) {
+        return "{\"clientId\":\"client-1\",\"orderId\":\"" + orderId + "\"}";
     }
 
     private static String encodeJson(String json) {

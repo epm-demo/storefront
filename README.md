@@ -20,6 +20,8 @@ Swagger UI for the current `develop` API: https://epm-demo.github.io/storefront
    ./gradlew bootRun --args='--spring.profiles.active=local'
    ```
 
+With the `local` profile, bearer tokens are parsed without signature or issuer validation. This is for local development only. The caller is still resolved by the token subject.
+
 ### Real AI calls
 
 Without these variables the service starts, but calls to Vertex AI are not possible:

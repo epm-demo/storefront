@@ -43,7 +43,8 @@ public class ProductRepository {
                 .limit(limit);
         cursor.map(value -> Cursors.decode(value, BY_FOLDER_KEY, BROWSE_FOLDER_ATTRIBUTE, folderId))
                 .ifPresent(request::exclusiveStartKey);
-        var page = Pages.first(table().index(ProductItem.BY_FOLDER_INDEX).query(request.build()));
+        var page = Pages.firstWithCursor(() -> table().index(ProductItem.BY_FOLDER_INDEX).query(request.build()),
+                cursor.isPresent());
         return new FolderPage(page.items(), Cursors.encode(page.lastEvaluatedKey()));
     }
 

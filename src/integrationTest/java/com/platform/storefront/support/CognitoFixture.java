@@ -51,7 +51,7 @@ public final class CognitoFixture {
                 .username(user.username())));
     }
 
-    private List<UserType> allUsers() {
+    public List<UserType> allUsers() {
         return client.listUsersPaginator(request -> request.userPoolId(poolId))
                 .users()
                 .stream()

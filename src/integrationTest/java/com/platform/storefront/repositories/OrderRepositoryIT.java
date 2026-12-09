@@ -17,7 +17,8 @@ import java.util.Optional;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import software.amazon.awssdk.services.dynamodb.model.DynamoDbException;
+import software.amazon.awssdk.services.dynamodb.model.CancellationReason;
+import software.amazon.awssdk.services.dynamodb.model.TransactionCanceledException;
 
 class OrderRepositoryIT extends IntegrationTest {
 
@@ -25,6 +26,7 @@ class OrderRepositoryIT extends IntegrationTest {
     private static final String OTHER_CLIENT_ID = "e4b7d1a2-8c3f-4a6e-b9d0-7a6b5c4d3e2f";
     private static final int ORDER_COUNT = 3;
     private static final String REJECT_REASON = "Product discontinued";
+    private static final String CONDITIONAL_CHECK_FAILED = "ConditionalCheckFailed";
 
     @Autowired
     private OrderRepository repository;
@@ -52,7 +54,11 @@ class OrderRepositoryIT extends IntegrationTest {
 
         var failure = catchThrowable(() -> repository.saveWithOutbox(duplicate, outbox("OrderPlaced")));
 
-        assertThat(failure).isInstanceOf(DynamoDbException.class);
+        assertThat(failure).isInstanceOf(TransactionCanceledException.class);
+        assertThat(((TransactionCanceledException) failure).cancellationReasons())
+                .extracting(CancellationReason::code)
+                .first()
+                .isEqualTo(CONDITIONAL_CHECK_FAILED);
         assertThat(repository.find(CLIENT_ID, first.getOrderId())).contains(first);
         assertThat(outboxRepository.findBatch(10)).containsExactly(firstEvent);
     }
@@ -72,7 +78,7 @@ class OrderRepositoryIT extends IntegrationTest {
         var order = pendingOrder(CLIENT_ID, newOrderId());
         repository.saveWithOutbox(order, outbox("OrderPlaced"));
 
-        var applied = repository.decide(CLIENT_ID, order.getOrderId(), OrderStatus.REJECTED.name(),
+        var applied = repository.decide(CLIENT_ID, order.getOrderId(), OrderStatus.REJECTED,
                 Optional.of(REJECT_REASON));
 
         assertThat(applied).isTrue();
@@ -84,9 +90,9 @@ class OrderRepositoryIT extends IntegrationTest {
     void decide_shouldReturnFalse_whenOrderNotPending() {
         var order = pendingOrder(CLIENT_ID, newOrderId());
         repository.saveWithOutbox(order, outbox("OrderPlaced"));
-        repository.decide(CLIENT_ID, order.getOrderId(), OrderStatus.ACCEPTED.name(), Optional.empty());
+        repository.decide(CLIENT_ID, order.getOrderId(), OrderStatus.ACCEPTED, Optional.empty());
 
-        var applied = repository.decide(CLIENT_ID, order.getOrderId(), OrderStatus.REJECTED.name(),
+        var applied = repository.decide(CLIENT_ID, order.getOrderId(), OrderStatus.REJECTED,
                 Optional.of(REJECT_REASON));
 
         assertThat(applied).isFalse();
@@ -99,10 +105,21 @@ class OrderRepositoryIT extends IntegrationTest {
     void decide_shouldReturnFalseAndCreateNothing_whenOrderMissing() {
         var orderId = newOrderId();
 
-        var applied = repository.decide(CLIENT_ID, orderId, OrderStatus.ACCEPTED.name(), Optional.empty());
+        var applied = repository.decide(CLIENT_ID, orderId, OrderStatus.ACCEPTED, Optional.empty());
 
         assertThat(applied).isFalse();
         assertThat(repository.find(CLIENT_ID, orderId)).isEmpty();
+    }
+
+    @Test
+    void decide_shouldThrowIllegalArgument_whenStatusIsPending() {
+        var order = pendingOrder(CLIENT_ID, newOrderId());
+        repository.saveWithOutbox(order, outbox("OrderPlaced"));
+
+        assertThatThrownBy(() -> repository.decide(CLIENT_ID, order.getOrderId(), OrderStatus.PENDING,
+                Optional.empty()))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(repository.find(CLIENT_ID, order.getOrderId())).contains(order);
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.platform.storefront.support;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 
@@ -7,6 +8,7 @@ import com.platform.storefront.domain.client.ClientItem;
 import com.platform.storefront.service.catalog.ProductPlacementAdvisor;
 import java.io.UnsupportedEncodingException;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,6 +24,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import software.amazon.awssdk.services.sqs.model.Message;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -30,6 +33,8 @@ import tools.jackson.databind.json.JsonMapper;
 public abstract class IntegrationTest {
 
     protected static final Duration QUEUE_SETTLE_TIMEOUT = Duration.ofSeconds(15);
+    protected static final Duration DEAD_LETTER_TIMEOUT = Duration.ofSeconds(30);
+    protected static final String STOREFRONT_DLQ = MessageBus.deadLetterQueue(MessageBus.STOREFRONT_QUEUE);
 
     @Autowired
     protected MockMvcTester mvc;
@@ -120,6 +125,25 @@ public abstract class IntegrationTest {
         } catch (UnsupportedEncodingException e) {
             throw new IllegalStateException("Response body is not readable", e);
         }
+    }
+
+    protected String publishEvent(Map<String, Object> envelope) {
+        var body = jsonMapper.writeValueAsString(envelope);
+        bus.publish(envelope.get("eventType").toString(), body);
+        return body;
+    }
+
+    protected void awaitConsumed() {
+        await()
+                .atMost(QUEUE_SETTLE_TIMEOUT)
+                .until(() -> bus.isDrained(MessageBus.STOREFRONT_QUEUE));
+        assertThat(bus.isDrained(STOREFRONT_DLQ)).as("storefront dead-letter queue is empty").isTrue();
+    }
+
+    protected List<Message> awaitDeadLettered() {
+        return await()
+                .atMost(DEAD_LETTER_TIMEOUT)
+                .until(() -> bus.receiveAll(STOREFRONT_DLQ), messages -> !messages.isEmpty());
     }
 
     protected JsonNode json(String content) {

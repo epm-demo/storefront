@@ -55,12 +55,15 @@ public class OrderRepository {
                 .limit(limit);
         cursor.map(value -> Cursors.decode(value, ORDER_KEY, CLIENT_ATTRIBUTE, clientId))
                 .ifPresent(request::exclusiveStartKey);
-        var page = Pages.first(orders().query(request.build()));
+        var page = Pages.firstWithCursor(() -> orders().query(request.build()), cursor.isPresent());
         return new OrderPage(page.items(), Cursors.encode(page.lastEvaluatedKey()));
     }
 
-    public boolean decide(String clientId, String orderId, String status, Optional<String> reason) {
-        var decision = OrderItem.builder().clientId(clientId).orderId(orderId).status(status).build();
+    public boolean decide(String clientId, String orderId, OrderStatus status, Optional<String> reason) {
+        if (status == OrderStatus.PENDING) {
+            throw new IllegalArgumentException("A decision cannot set the status to PENDING");
+        }
+        var decision = OrderItem.builder().clientId(clientId).orderId(orderId).status(status.name()).build();
         reason.ifPresent(decision::setRejectReason);
         return ConditionalWrites.isApplied(() -> orders().updateItem(request -> request
                 .item(decision)

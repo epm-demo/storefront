@@ -1,6 +1,7 @@
 package com.platform.storefront.support;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -25,6 +26,9 @@ public final class MessageBus {
             NOTIFICATION_QUEUE, List.of("OrderAccepted", "OrderRejected", "ReportReady"),
             REPORT_QUEUE, List.of("OrderAccepted", "ReportRequested"));
     private static final int MAX_MESSAGES_PER_RECEIVE = 10;
+    private static final String DEAD_LETTER_SUFFIX = "-dlq";
+    private static final String VISIBILITY_TIMEOUT_SECONDS = "2";
+    private static final int MAX_RECEIVE_COUNT = 2;
 
     private static final MessageBus INSTANCE = new MessageBus();
 
@@ -37,9 +41,16 @@ public final class MessageBus {
         snsClient = TestContainers.awsClient(SnsClient.builder());
         sqsClient = TestContainers.awsClient(SqsClient.builder());
         topicArn = snsClient.createTopic(request -> request.name(TOPIC_NAME)).topicArn();
-        queueUrls = SUBSCRIPTIONS.entrySet()
-                .stream()
-                .collect(Collectors.toMap(Map.Entry::getKey, entry -> subscribe(entry.getKey(), entry.getValue())));
+        queueUrls = new HashMap<>();
+        SUBSCRIPTIONS.forEach((queueName, eventTypes) -> {
+            var deadLetterQueue = deadLetterQueue(queueName);
+            queueUrls.put(deadLetterQueue, createQueue(deadLetterQueue, Map.of()));
+            queueUrls.put(queueName, subscribe(queueName, eventTypes, queueArn(queueUrls.get(deadLetterQueue))));
+        });
+    }
+
+    public static String deadLetterQueue(String queueName) {
+        return queueName + DEAD_LETTER_SUFFIX;
     }
 
     public static MessageBus instance() {
@@ -59,6 +70,10 @@ public final class MessageBus {
                 .topicArn(topicArn)
                 .message(body)
                 .messageAttributes(Map.of(EVENT_TYPE_ATTRIBUTE, attribute)));
+    }
+
+    public void send(String queueName, String body) {
+        sqsClient.sendMessage(request -> request.queueUrl(queueUrls.get(queueName)).messageBody(body));
     }
 
     public List<Message> receiveAll(String queueName) {
@@ -105,21 +120,34 @@ public final class MessageBus {
                 .receiptHandle(message.receiptHandle()));
     }
 
-    private String subscribe(String queueName, List<String> eventTypes) {
-        var queueUrl = sqsClient.createQueue(request -> request.queueName(queueName)).queueUrl();
-        var queueArn = sqsClient.getQueueAttributes(request -> request
-                .queueUrl(queueUrl)
-                .attributeNames(QueueAttributeName.QUEUE_ARN))
-                .attributes()
-                .get(QueueAttributeName.QUEUE_ARN);
+    private String subscribe(String queueName, List<String> eventTypes, String deadLetterArn) {
+        var queueUrl = createQueue(queueName, Map.of(
+                QueueAttributeName.VISIBILITY_TIMEOUT, VISIBILITY_TIMEOUT_SECONDS,
+                QueueAttributeName.REDRIVE_POLICY, redrivePolicy(deadLetterArn)));
         snsClient.subscribe(request -> request
                 .topicArn(topicArn)
                 .protocol("sqs")
-                .endpoint(queueArn)
+                .endpoint(queueArn(queueUrl))
                 .attributes(Map.of(
                         "RawMessageDelivery", "true",
                         "FilterPolicy", filterPolicy(eventTypes))));
         return queueUrl;
+    }
+
+    private String createQueue(String queueName, Map<QueueAttributeName, String> attributes) {
+        return sqsClient.createQueue(request -> request.queueName(queueName).attributes(attributes)).queueUrl();
+    }
+
+    private String queueArn(String queueUrl) {
+        return sqsClient.getQueueAttributes(request -> request
+                .queueUrl(queueUrl)
+                .attributeNames(QueueAttributeName.QUEUE_ARN))
+                .attributes()
+                .get(QueueAttributeName.QUEUE_ARN);
+    }
+
+    private static String redrivePolicy(String deadLetterArn) {
+        return "{\"deadLetterTargetArn\":\"%s\",\"maxReceiveCount\":%d}".formatted(deadLetterArn, MAX_RECEIVE_COUNT);
     }
 
     private static String filterPolicy(List<String> eventTypes) {

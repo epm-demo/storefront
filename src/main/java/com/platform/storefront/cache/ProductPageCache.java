@@ -38,7 +38,9 @@ public class ProductPageCache {
         try {
             String key = key(folderId);
             redis.opsForHash().put(key, field(limit, cursor), jsonMapper.writeValueAsString(page));
-            redis.expire(key, properties.productPageTtl());
+            if (hasNoExpiry(key)) {
+                redis.expire(key, properties.productPageTtl());
+            }
         } catch (DataAccessException | JacksonException e) {
             logUnavailable("write", folderId, e);
         }
@@ -50,6 +52,11 @@ public class ProductPageCache {
         } catch (DataAccessException e) {
             logUnavailable("evict", folderId, e);
         }
+    }
+
+    private boolean hasNoExpiry(String key) {
+        Long secondsToLive = redis.getExpire(key);
+        return secondsToLive == null || secondsToLive < 0;
     }
 
     private String key(String folderId) {

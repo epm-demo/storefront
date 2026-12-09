@@ -11,6 +11,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class ClientLookup {
 
+    private static final long MAX_CACHED_CLIENTS = 10_000;
+
     private final ClientRepository clientRepository;
     private final Cache<String, ClientItem> clientsBySubject;
 
@@ -18,6 +20,7 @@ public class ClientLookup {
         this.clientRepository = clientRepository;
         this.clientsBySubject = Caffeine.newBuilder()
                 .expireAfterWrite(cacheProperties.clientTtl())
+                .maximumSize(MAX_CACHED_CLIENTS)
                 .build();
     }
 

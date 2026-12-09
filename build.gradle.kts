@@ -180,7 +180,7 @@ val coverageExcludes = listOf(
 )
 
 val coverageClasses = files(sourceSets.main.map { main -> main.output.classesDirs.map { fileTree(it) { exclude(coverageExcludes) } } })
-val coverageExecutionData = fileTree(layout.buildDirectory.dir("jacoco")) { include("*.exec") }
+val coverageExecutionData = fileTree(layout.buildDirectory.dir("jacoco")) { include("test.exec", "integrationTest.exec") }
 
 tasks.jacocoTestReport {
     classDirectories.setFrom(coverageClasses)

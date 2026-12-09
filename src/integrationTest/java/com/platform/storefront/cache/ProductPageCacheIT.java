@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.platform.storefront.support.IntegrationTest;
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -54,6 +55,17 @@ class ProductPageCacheIT extends IntegrationTest {
         var ttl = redis.getExpire("storefront:folder-pages:" + FOLDER_ID);
 
         assertThat(ttl).isPositive();
+    }
+
+    @Test
+    void put_shouldNotExtendExpiry_whenSecondPageStoredInSameFolder() {
+        var key = "storefront:folder-pages:" + FOLDER_ID;
+        cache.put(FOLDER_ID, LIMIT, Optional.empty(), page("Apple", NEXT_CURSOR));
+        redis.expire(key, Duration.ofSeconds(30));
+
+        cache.put(FOLDER_ID, LIMIT, NEXT_CURSOR, page("Banana", Optional.empty()));
+
+        assertThat(redis.getExpire(key)).isPositive().isLessThanOrEqualTo(30);
     }
 
     @Test

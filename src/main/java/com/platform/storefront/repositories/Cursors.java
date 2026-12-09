@@ -17,6 +17,8 @@ final class Cursors {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final TypeReference<Map<String, String>> KEY_TYPE = new TypeReference<>() {};
 
+    private static final int MAX_KEY_VALUE_BYTES = 1024;
+
     private Cursors() {}
 
     static Optional<String> encode(Map<String, AttributeValue> lastEvaluatedKey) {
@@ -29,13 +31,18 @@ final class Cursors {
     static Map<String, AttributeValue> decode(String cursor, Set<String> keyAttributes, String partitionAttribute,
             String partitionValue) {
         var key = readKey(cursor);
-        if (!key.keySet().equals(keyAttributes) || key.containsValue(null)
+        if (!key.keySet().equals(keyAttributes) || !key.values().stream().allMatch(Cursors::isValidKeyValue)
                 || !partitionValue.equals(key.get(partitionAttribute))) {
             throw new InvalidCursorException();
         }
         return key.entrySet()
                 .stream()
                 .collect(Collectors.toMap(Map.Entry::getKey, entry -> AttributeValue.fromS(entry.getValue())));
+    }
+
+    private static boolean isValidKeyValue(String value) {
+        return value != null && !value.isBlank()
+                && value.getBytes(StandardCharsets.UTF_8).length <= MAX_KEY_VALUE_BYTES;
     }
 
     private static byte[] toJson(Map<String, AttributeValue> key) {
