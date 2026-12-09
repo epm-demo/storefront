@@ -186,6 +186,32 @@ class OrderServiceTest {
     }
 
     @Test
+    void placeOrder_shouldThrowInvalidRequest_whenUnitPriceExceedsMoneyLimit() {
+        var product = product();
+        product.setPrices(List.of(new PriceItem(PRICE_TYPE, "900000000.00", false)));
+        givenProduct(product);
+
+        assertThatThrownBy(() -> orderService.placeOrder(request(line("1"))))
+                .isInstanceOf(InvalidRequestException.class)
+                .extracting("code")
+                .isEqualTo("error.bad-request.unit-price-too-large");
+        verify(orderRepository, never()).saveWithOutbox(any(), any());
+    }
+
+    @Test
+    void placeOrder_shouldThrowInvalidRequest_whenRoundingPushesUnitPriceOverMoneyLimit() {
+        var product = product();
+        product.setUnits(List.of(new UnitItem(BOX_UNIT_ID.toString(), "Box", "1", false)));
+        product.setPrices(List.of(new PriceItem(PRICE_TYPE, "9999999999.995", false)));
+        givenProduct(product);
+
+        assertThatThrownBy(() -> orderService.placeOrder(request(line("1"))))
+                .isInstanceOf(InvalidRequestException.class)
+                .extracting("code")
+                .isEqualTo("error.bad-request.unit-price-too-large");
+    }
+
+    @Test
     void placeOrder_shouldUseDefaultPrice_whenClientPriceTypeMissing() {
         var product = product();
         product.setPrices(List.of(new PriceItem("retail", "100.00", true)));

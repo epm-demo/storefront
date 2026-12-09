@@ -45,7 +45,19 @@ class ProductItemsTest {
     void refreshed_shouldUseStorefrontNameAsBrowseName_whenDefaultPricePresent() {
         var product = ProductItems.refreshed(stored(), change(5, true));
 
-        assertThat(product.browseName()).contains(STOREFRONT_NAME);
+        assertThat(product.browseName()).contains("sunflower oil, 1 l");
+    }
+
+    @Test
+    void refreshed_shouldKeepDisplayNameUnchanged_whenBrowseNameIsNormalized() {
+        var product = ProductItems.refreshed(stored(), change(5, true));
+
+        assertThat(product.getStorefrontName()).isEqualTo(STOREFRONT_NAME);
+    }
+
+    @Test
+    void sortKey_shouldLowerCaseWithRootLocale_whenNameHasMixedCase() {
+        assertThat(ProductItems.sortKey("TITLE Apple")).isEqualTo("title apple");
     }
 
     @Test

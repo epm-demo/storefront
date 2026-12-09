@@ -60,18 +60,28 @@ class FolderServiceTest {
     void ensureChain_shouldReturnDeepestFolderId_whenPathIsNew() {
         when(folderRepository.createIfAbsent(any())).thenReturn(true);
 
-        var folderId = folderService.ensureChain(GROCERY_ID, List.of("Oils", "Sunflower"));
+        var chain = folderService.ensureChain(GROCERY_ID, List.of("Oils", "Sunflower"));
 
-        assertThat(folderId).isEqualTo(FolderIds.of(FolderIds.of(GROCERY_ID, "Oils"), "Sunflower"));
+        assertThat(chain).isEqualTo(
+                new FolderChain(FolderIds.of(FolderIds.of(GROCERY_ID, "Oils"), "Sunflower"), true));
     }
 
     @Test
     void ensureChain_shouldReturnExistingFolderId_whenFolderAlreadyExists() {
         when(folderRepository.createIfAbsent(any())).thenReturn(false);
 
-        var folderId = folderService.ensureChain(GROCERY_ID, List.of("Oils"));
+        var chain = folderService.ensureChain(GROCERY_ID, List.of("Oils"));
 
-        assertThat(folderId).isEqualTo(FolderIds.of(GROCERY_ID, "Oils"));
+        assertThat(chain).isEqualTo(new FolderChain(FolderIds.of(GROCERY_ID, "Oils"), false));
+    }
+
+    @Test
+    void ensureChain_shouldReportCreated_whenOnlyDeepestSegmentIsNew() {
+        when(folderRepository.createIfAbsent(any())).thenReturn(false, true);
+
+        var chain = folderService.ensureChain(GROCERY_ID, List.of("Oils", "Sunflower"));
+
+        assertThat(chain.created()).isTrue();
     }
 
     @Test

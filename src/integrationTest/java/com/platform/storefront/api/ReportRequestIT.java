@@ -87,6 +87,8 @@ class ReportRequestIT extends IntegrationTest {
                 "/reports");
 
         assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(body(result).get("detail").asString())
+                .isEqualTo("The request body is malformed or contains an invalid value.");
     }
 
     private MvcTestResult requestReport(String from, String to) {

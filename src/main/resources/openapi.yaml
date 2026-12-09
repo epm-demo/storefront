@@ -84,7 +84,7 @@ paths:
       tags: [Orders]
       operationId: placeOrder
       summary: Place an order
-      description: The order is accepted for processing; its result is available through the order resource. Returns 400 for invalid lines, an unknown product or unit, or a product that is not available to the caller.
+      description: The order is accepted for processing; its result is available through the order resource. Returns 400 for invalid lines, an unknown product or unit, a product that is not available to the caller, or a unit price above the supported limit.
       requestBody:
         required: true
         content:

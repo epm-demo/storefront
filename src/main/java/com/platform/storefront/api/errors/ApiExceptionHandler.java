@@ -11,8 +11,13 @@ import jakarta.validation.Path;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.validation.FieldError;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
@@ -20,6 +25,7 @@ import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 
 @RestControllerAdvice
+@Order(Ordered.HIGHEST_PRECEDENCE)
 @RequiredArgsConstructor
 public class ApiExceptionHandler {
 
@@ -53,9 +59,24 @@ public class ApiExceptionHandler {
                 .distinct()
                 .sorted()
                 .collect(Collectors.joining(", "));
-        var detail = messageSource.getMessage(
-                "error.bad-request.invalid-parameter", new Object[]{parameters}, LocaleContextHolder.getLocale());
-        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, detail);
+        return badRequest("error.bad-request.invalid-parameter", parameters);
+    }
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ProblemDetail handleInvalidBody(MethodArgumentNotValidException exception) {
+        var fields = exception.getBindingResult()
+                .getFieldErrors()
+                .stream()
+                .map(FieldError::getField)
+                .distinct()
+                .sorted()
+                .collect(Collectors.joining(", "));
+        return badRequest("error.bad-request.invalid-body-field", fields);
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ProblemDetail handleUnreadableBody(HttpMessageNotReadableException exception) {
+        return badRequest("error.bad-request.unreadable-body");
     }
 
     private String parameterName(ConstraintViolation<?> violation) {
@@ -63,6 +84,11 @@ public class ApiExceptionHandler {
                 .map(Path.Node::getName)
                 .reduce((previous, current) -> current)
                 .orElse("");
+    }
+
+    private ProblemDetail badRequest(String code, Object... arguments) {
+        var detail = messageSource.getMessage(code, arguments, LocaleContextHolder.getLocale());
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, detail);
     }
 
     private ProblemDetail problem(HttpStatus status, CodedException exception) {

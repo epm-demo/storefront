@@ -173,10 +173,36 @@ class OrderFlowIT extends IntegrationTest {
     }
 
     @Test
-    void placeOrder_shouldAnswer400_whenQuantityNotPositive() {
+    void placeOrder_shouldAnswer400WithBundleMessage_whenQuantityNotPositive() {
         var result = placeOrder(productId, BOX_UNIT_ID, "0");
 
         assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(body(result).get("detail").asString()).isEqualTo("Invalid request field: lines[0].quantity.");
+    }
+
+    @Test
+    void placeOrder_shouldAnswer400WithBundleMessage_whenProductIdMalformed() {
+        var result = placeOrder("not-a-uuid", BOX_UNIT_ID, "1");
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(body(result).get("detail").asString())
+                .isEqualTo("The request body is malformed or contains an invalid value.");
+    }
+
+    @Test
+    void placeOrder_shouldAnswer400AndStoreNothing_whenUnitPriceExceedsMoneyLimit() {
+        var hugeId = UUID.randomUUID().toString();
+        productRepository.createIfAbsent(product(hugeId, FOLDER_ID, "Gold oil",
+                List.of(new UnitItem(BOX_UNIT_ID, "box", "1000000000", false)),
+                List.of(new PriceItem(DEFAULT_PRICE_TYPE_ID, "850.00", true))));
+
+        var result = placeOrder(hugeId, BOX_UNIT_ID, "1");
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(body(result).get("detail").asString())
+                .isEqualTo("The unit price of product " + hugeId + ", unit " + BOX_UNIT_ID
+                        + " exceeds the supported limit.");
+        assertThat(orderRepository.findByClient(client.getClientId(), 10, Optional.empty()).items()).isEmpty();
     }
 
     @Test

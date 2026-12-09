@@ -18,6 +18,10 @@ public class InvalidRequestException extends CodedException {
         return new InvalidRequestException("error.bad-request.product-not-available", productId);
     }
 
+    public static InvalidRequestException unitPriceTooLarge(String productId, String unitId) {
+        return new InvalidRequestException("error.bad-request.unit-price-too-large", productId, unitId);
+    }
+
     public static InvalidRequestException invalidReportPeriod(String from, String to) {
         return new InvalidRequestException("error.bad-request.report-period", from, to);
     }

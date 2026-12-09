@@ -20,26 +20,30 @@ public class FolderService {
         return folderRepository.findAll();
     }
 
-    public String ensureChain(String parentId, List<String> segments) {
+    public FolderChain ensureChain(String parentId, List<String> segments) {
         if (segments.isEmpty()) {
             throw new IllegalArgumentException("A folder chain needs at least one segment under " + parentId);
         }
         var currentParentId = parentId;
+        var anyCreated = false;
         for (var segment : segments) {
-            currentParentId = ensureFolder(currentParentId, segment);
+            var ensured = ensureFolder(currentParentId, segment);
+            currentParentId = ensured.folderId();
+            anyCreated |= ensured.created();
         }
-        return currentParentId;
+        return new FolderChain(currentParentId, anyCreated);
     }
 
-    private String ensureFolder(String parentId, String name) {
+    private FolderChain ensureFolder(String parentId, String name) {
         var folder = new FolderItem(FolderIds.of(parentId, name), name, parentId);
-        if (folderRepository.createIfAbsent(folder)) {
+        var created = folderRepository.createIfAbsent(folder);
+        if (created) {
             log.atInfo()
                     .addKeyValue("event", LogEvent.FOLDER_CREATED)
                     .addKeyValue("folderId", folder.getFolderId())
                     .addKeyValue("parentId", parentId)
                     .log("Folder created");
         }
-        return folder.getFolderId();
+        return new FolderChain(folder.getFolderId(), created);
     }
 }

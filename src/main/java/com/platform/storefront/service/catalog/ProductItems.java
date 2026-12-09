@@ -4,6 +4,7 @@ import com.platform.storefront.domain.product.PriceItem;
 import com.platform.storefront.domain.product.ProductItem;
 import com.platform.storefront.domain.product.UnitItem;
 import com.platform.storefront.service.payload.ProductChangedPayload;
+import java.util.Locale;
 
 final class ProductItems {
 
@@ -26,8 +27,12 @@ final class ProductItems {
                 .prices(change.prices().stream().map(ProductItems::price).toList())
                 .version(change.productVersion())
                 .browseFolderId(stored.getFolderId())
-                .browseName(change.hasDefaultPrice() ? stored.getStorefrontName() : null)
+                .browseName(change.hasDefaultPrice() ? sortKey(stored.getStorefrontName()) : null)
                 .build();
+    }
+
+    static String sortKey(String storefrontName) {
+        return storefrontName.toLowerCase(Locale.ROOT);
     }
 
     private static UnitItem unit(ProductChangedPayload.Unit unit) {

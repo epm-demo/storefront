@@ -14,6 +14,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.platform.storefront.cache.CachedPage;
+import com.platform.storefront.cache.CachedFolder;
+import com.platform.storefront.cache.FolderTreeCache;
 import com.platform.storefront.cache.ProductPageCache;
 import com.platform.storefront.domain.folder.FolderIds;
 import com.platform.storefront.domain.folder.FolderItem;
@@ -29,6 +31,7 @@ import com.platform.storefront.support.DynamoDbTables;
 import com.platform.storefront.support.IntegrationTest;
 import com.platform.storefront.support.SupplierEvents.ProductChange;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -55,6 +58,9 @@ class ProductChangedConsumerIT extends IntegrationTest {
     @Autowired
     private ProductPageCache productPageCache;
 
+    @Autowired
+    private FolderTreeCache folderTreeCache;
+
     private ProductChange newProduct;
 
     @BeforeEach
@@ -74,7 +80,7 @@ class ProductChangedConsumerIT extends IntegrationTest {
                 .extracting(ProductItem::getOriginalName, ProductItem::getStorefrontName, ProductItem::getDescription,
                         ProductItem::getFolderId, ProductItem::getBrowseFolderId, ProductItem::getBrowseName)
                 .containsExactly(SUPPLIER_PRODUCT_NAME, STOREFRONT_NAME, DESCRIPTION, LEAF_FOLDER_ID, LEAF_FOLDER_ID,
-                        STOREFRONT_NAME);
+                        STOREFRONT_NAME.toLowerCase(Locale.ROOT));
         assertThat(folderRepository.findAll())
                 .extracting(FolderItem::getFolderId, FolderItem::getName, FolderItem::getParentId)
                 .containsExactlyInAnyOrder(
@@ -85,6 +91,31 @@ class ProductChangedConsumerIT extends IntegrationTest {
         assertThat(request.getValue())
                 .extracting(PlacementRequest::productName, PlacementRequest::categoryName)
                 .containsExactly(SUPPLIER_PRODUCT_NAME, SUPPLIER_CATEGORY_NAME);
+    }
+
+    @Test
+    void productChanged_shouldInvalidateFolderTreeCache_whenNewFolderCreated() {
+        var staleTree = List.of(new CachedFolder(UUID.randomUUID(), "Stale", List.of()));
+        folderTreeCache.getOrLoad(() -> staleTree);
+
+        publishEvent(newProduct.envelope());
+        awaitProductVersion(newProduct.productVersion());
+
+        var reloaded = List.of(new CachedFolder(UUID.randomUUID(), "Reloaded", List.of()));
+        assertThat(folderTreeCache.getOrLoad(() -> reloaded)).isEqualTo(reloaded);
+    }
+
+    @Test
+    void productChanged_shouldEvictFolderPages_whenRedeliveredVersionIsNotNewer() {
+        publishEvent(newProduct.envelope());
+        awaitProductVersion(newProduct.productVersion());
+        awaitConsumed();
+        productPageCache.put(LEAF_FOLDER_ID, PAGE_LIMIT, Optional.empty(), new CachedPage(List.of(), Optional.empty()));
+
+        publishEvent(newProduct.envelope());
+
+        await().atMost(QUEUE_SETTLE_TIMEOUT)
+                .until(() -> productPageCache.get(LEAF_FOLDER_ID, PAGE_LIMIT, Optional.empty()).isEmpty());
     }
 
     @Test

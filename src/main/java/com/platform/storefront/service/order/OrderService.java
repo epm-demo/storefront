@@ -82,6 +82,9 @@ public class OrderService {
         var unitPrice = priceSelector.basePrice(product, client.getPriceTypeId())
                 .map(basePrice -> priceSelector.unitPrice(basePrice, coefficient))
                 .orElseThrow(() -> InvalidRequestException.productNotAvailable(productId));
+        if (!priceSelector.fitsMoneyLimit(unitPrice)) {
+            throw InvalidRequestException.unitPriceTooLarge(productId, unit.getUnitId());
+        }
         return new OrderLineItem(productId, unit.getName(), unit.getCoefficient(), line.getQuantity(),
                 unitPrice.toPlainString());
     }

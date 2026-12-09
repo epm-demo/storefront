@@ -65,9 +65,9 @@ class FolderChainIT extends IntegrationTest {
         folderRepository.createIfAbsent(existing);
         var notebooksId = FolderIds.of(STATIONERY_ID, NOTEBOOKS);
 
-        var leafId = folderService.ensureChain(Folders.ROOT_ID, List.of("  stationery ", NOTEBOOKS));
+        var chain = folderService.ensureChain(Folders.ROOT_ID, List.of("  stationery ", NOTEBOOKS));
 
-        assertThat(leafId).isEqualTo(notebooksId);
+        assertThat(chain).isEqualTo(new FolderChain(notebooksId, true));
         assertThat(folderRepository.findAll())
                 .extracting(FolderItem::getFolderId, FolderItem::getName, FolderItem::getParentId)
                 .containsExactlyInAnyOrder(
@@ -77,7 +77,7 @@ class FolderChainIT extends IntegrationTest {
 
     private String ensureChainAfter(CountDownLatch start) throws InterruptedException {
         start.await();
-        return folderService.ensureChain(Folders.ROOT_ID, List.of(STATIONERY));
+        return folderService.ensureChain(Folders.ROOT_ID, List.of(STATIONERY)).folderId();
     }
 
     private static String resultOf(Future<String> racer) throws Exception {

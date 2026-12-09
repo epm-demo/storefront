@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.platform.storefront.cache.FolderTreeCache;
 import com.platform.storefront.cache.ProductPageCache;
 import com.platform.storefront.config.CacheProperties;
 import com.platform.storefront.domain.folder.FolderItem;
@@ -19,10 +20,12 @@ import com.platform.storefront.domain.product.PriceItem;
 import com.platform.storefront.domain.product.ProductItem;
 import com.platform.storefront.domain.product.UnitItem;
 import com.platform.storefront.repositories.ProductRepository;
+import com.platform.storefront.service.folder.FolderChain;
 import com.platform.storefront.service.folder.FolderService;
 import com.platform.storefront.service.payload.ProductChangedPayload;
 import java.time.Duration;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -67,11 +70,15 @@ class ProductCatalogServiceTest {
     @Mock
     private ProductPageCache productPageCache;
 
+    @Mock
+    private FolderTreeCache folderTreeCache;
+
     private ProductCatalogService service;
 
     @BeforeEach
     void setUp() {
-        service = new ProductCatalogService(productRepository, folderService, placementAdvisor, productPageCache);
+        service = new ProductCatalogService(productRepository, folderService, placementAdvisor, productPageCache,
+                folderTreeCache);
     }
 
     @Test
@@ -107,7 +114,7 @@ class ProductCatalogServiceTest {
         assertThat(createdProduct())
                 .extracting(ProductItem::getStorefrontName, ProductItem::getDescription, ProductItem::getFolderId,
                         ProductItem::getBrowseFolderId, ProductItem::getBrowseName)
-                .containsExactly(STOREFRONT_NAME, DESCRIPTION, OILS_ID, OILS_ID, STOREFRONT_NAME);
+                .containsExactly(STOREFRONT_NAME, DESCRIPTION, OILS_ID, OILS_ID, "sunflower oil, 1 l");
     }
 
     @Test
@@ -130,11 +137,50 @@ class ProductCatalogServiceTest {
         var segments = List.of("Oils", "Sunflower");
         givenNewProductPlacedIn(
                 new Placement.NewFolderPlacement(STOREFRONT_NAME, DESCRIPTION, GROCERY_ID, segments));
-        when(folderService.ensureChain(GROCERY_ID, segments)).thenReturn(NEW_FOLDER_ID);
+        when(folderService.ensureChain(GROCERY_ID, segments)).thenReturn(new FolderChain(NEW_FOLDER_ID, true));
 
         service.apply(change(1, true));
 
         assertThat(createdProduct().getFolderId()).isEqualTo(NEW_FOLDER_ID);
+    }
+
+    @Test
+    void apply_shouldInvalidateFolderTree_whenFolderChainCreated() {
+        var segments = List.of("Oils");
+        givenNewProductPlacedIn(new Placement.NewFolderPlacement(STOREFRONT_NAME, DESCRIPTION, GROCERY_ID, segments));
+        when(folderService.ensureChain(GROCERY_ID, segments)).thenReturn(new FolderChain(NEW_FOLDER_ID, true));
+
+        service.apply(change(1, true));
+
+        verify(folderTreeCache).invalidate();
+    }
+
+    @Test
+    void apply_shouldKeepFolderTree_whenFolderChainAlreadyExisted() {
+        var segments = List.of("Oils");
+        givenNewProductPlacedIn(new Placement.NewFolderPlacement(STOREFRONT_NAME, DESCRIPTION, GROCERY_ID, segments));
+        when(folderService.ensureChain(GROCERY_ID, segments)).thenReturn(new FolderChain(NEW_FOLDER_ID, false));
+
+        service.apply(change(1, true));
+
+        verifyNoInteractions(folderTreeCache);
+    }
+
+    @Test
+    void apply_shouldRefreshInsteadOfCreatingFolders_whenProductAppearsBeforeFolderCreation() {
+        var segments = List.of("Oils");
+        when(productRepository.find(PRODUCT_ID.toString()))
+                .thenReturn(Optional.empty(), Optional.of(storedProduct(STORED_VERSION)));
+        when(placementAdvisor.advise(any()))
+                .thenReturn(new Placement.NewFolderPlacement(STOREFRONT_NAME, DESCRIPTION, GROCERY_ID, segments));
+        when(productRepository.replaceIfVersion(any(), anyLong())).thenReturn(true);
+
+        service.apply(change(STORED_VERSION + 1, true));
+
+        verify(folderService, never()).ensureChain(anyString(), any());
+        verify(productRepository, never()).createIfAbsent(any());
+        verifyNoInteractions(folderTreeCache);
+        assertThat(replacedProduct().getVersion()).isEqualTo(STORED_VERSION + 1);
     }
 
     @Test
@@ -205,7 +251,7 @@ class ProductCatalogServiceTest {
         assertThat(replacedProduct())
                 .extracting(ProductItem::getStorefrontName, ProductItem::getDescription, ProductItem::getFolderId,
                         ProductItem::getBrowseName)
-                .containsExactly(KEPT_NAME, KEPT_DESCRIPTION, OILS_ID, KEPT_NAME);
+                .containsExactly(KEPT_NAME, KEPT_DESCRIPTION, OILS_ID, KEPT_NAME.toLowerCase(Locale.ROOT));
     }
 
     @Test
@@ -262,7 +308,8 @@ class ProductCatalogServiceTest {
 
         verify(productRepository, never()).replaceIfVersion(any(), anyLong());
         verify(productRepository, never()).createIfAbsent(any());
-        verifyNoInteractions(placementAdvisor, productPageCache);
+        verifyNoInteractions(placementAdvisor);
+        verify(productPageCache).evictFolder(OILS_ID);
     }
 
     @Test
@@ -301,7 +348,7 @@ class ProductCatalogServiceTest {
         service.apply(change(1, true));
 
         verify(productRepository, never()).replaceIfVersion(any(), anyLong());
-        verifyNoInteractions(productPageCache);
+        verify(productPageCache).evictFolder(OILS_ID);
     }
 
     @Test
@@ -322,7 +369,7 @@ class ProductCatalogServiceTest {
         var cache = new ProductPageCache(redis, JsonMapper.builder().build(),
                 new CacheProperties(Duration.ofMinutes(1), Duration.ofMinutes(1), Duration.ofMinutes(5)));
         var serviceWithFailingCache = new ProductCatalogService(productRepository, folderService, placementAdvisor,
-                cache);
+                cache, folderTreeCache);
         givenNewProductPlacedIn(existingFolderPlacement());
 
         serviceWithFailingCache.apply(change(1, true));

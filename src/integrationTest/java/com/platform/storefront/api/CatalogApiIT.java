@@ -102,6 +102,30 @@ class CatalogApiIT extends IntegrationTest {
     }
 
     @Test
+    void listFolderProducts_shouldSortIgnoringCase_whenNamesDifferInCase() {
+        saveProduct("banana oil");
+        saveProduct("Cherry oil");
+        saveProduct("Apricot oil");
+
+        var page = body(listProducts(20, Optional.empty()));
+
+        assertThat(names(page)).containsExactly("Apricot oil", "banana oil", "Cherry oil");
+    }
+
+    @Test
+    void listFolderProducts_shouldOmitProduct_whenUnitPriceExceedsMoneyLimit() {
+        saveProduct("Apricot oil");
+        productRepository.createIfAbsent(product(UUID.randomUUID().toString(), OILS_ID, "Banana oil",
+                List.of(unit(BOX_UNIT_ID, "box", "1000000000", false)),
+                List.of(new PriceItem(DEFAULT_PRICE_TYPE_ID, "850.00", true),
+                        new PriceItem(WHOLESALE_PRICE_TYPE_ID, "790.00", false))));
+
+        var page = body(listProducts(20, Optional.empty()));
+
+        assertThat(names(page)).containsExactly("Apricot oil");
+    }
+
+    @Test
     void listFolderProducts_shouldOmitNextCursor_whenPageIsLast() {
         saveProduct("Apricot oil");
 

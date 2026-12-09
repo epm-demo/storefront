@@ -11,6 +11,7 @@ import com.platform.storefront.domain.product.ProductItem;
 import com.platform.storefront.domain.product.UnitItem;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 public final class ItemFixtures {
@@ -40,7 +41,7 @@ public final class ItemFixtures {
         return unplacedProductBuilder(productId, name)
                 .folderId(folderId)
                 .browseFolderId(folderId)
-                .browseName(name)
+                .browseName(name.toLowerCase(Locale.ROOT))
                 .build();
     }
 

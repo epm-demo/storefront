@@ -24,4 +24,8 @@ public class FolderTreeCache {
     public List<CachedFolder> getOrLoad(Supplier<List<CachedFolder>> loader) {
         return cache.get(TREE_KEY, key -> loader.get());
     }
+
+    public void invalidate() {
+        cache.invalidate(TREE_KEY);
+    }
 }

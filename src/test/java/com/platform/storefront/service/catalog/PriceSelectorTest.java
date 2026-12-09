@@ -7,6 +7,8 @@ import com.platform.storefront.domain.product.ProductItem;
 import java.math.BigDecimal;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class PriceSelectorTest {
 
@@ -114,6 +116,12 @@ class PriceSelectorTest {
         var prices = java.util.Map.of(WHOLESALE, new BigDecimal("80.00"));
 
         assertThat(priceSelector.forClient(prices, UNKNOWN)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"9999999999.99,true", "0.00,true", "10000000000.00,false", "99999999999.00,false"})
+    void fitsMoneyLimit_shouldTellWhetherIntegerPartHasAtMostTenDigits_whenPriceGiven(String price, boolean expected) {
+        assertThat(priceSelector.fitsMoneyLimit(new BigDecimal(price))).isEqualTo(expected);
     }
 
     private java.util.Optional<BigDecimal> unitPriceFor(ProductItem product, String priceTypeId, String coefficient) {

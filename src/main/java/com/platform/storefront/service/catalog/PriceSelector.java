@@ -15,6 +15,7 @@ public class PriceSelector {
 
     static final String DEFAULT_PRICE_TYPE_KEY = "<default>";
     private static final int MONEY_SCALE = 2;
+    private static final BigDecimal MONEY_LIMIT = BigDecimal.TEN.pow(10);
 
     public Optional<BigDecimal> basePrice(ProductItem product, String clientPriceTypeId) {
         return forClient(pricesByPriceType(product, UnaryOperator.identity()), clientPriceTypeId);
@@ -22,6 +23,10 @@ public class PriceSelector {
 
     public BigDecimal unitPrice(BigDecimal basePrice, BigDecimal coefficient) {
         return basePrice.multiply(coefficient).setScale(MONEY_SCALE, RoundingMode.HALF_UP);
+    }
+
+    public boolean fitsMoneyLimit(BigDecimal unitPrice) {
+        return unitPrice.abs().compareTo(MONEY_LIMIT) < 0;
     }
 
     public Map<String, BigDecimal> unitPricesByPriceType(ProductItem product, BigDecimal coefficient) {

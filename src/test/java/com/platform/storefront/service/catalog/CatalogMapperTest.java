@@ -111,6 +111,14 @@ class CatalogMapperTest {
     }
 
     @Test
+    void toDto_shouldReturnEmpty_whenClientUnitPriceExceedsMoneyLimit() {
+        var product = productItem();
+        product.setPrices(List.of(new PriceItem(RETAIL, "900000000.00", true)));
+
+        assertThat(mapper.toDto(mapper.toCached(product), RETAIL)).isEmpty();
+    }
+
+    @Test
     void toPageDto_shouldSkipProductsWithoutPrice_whenPageMixesAvailability() {
         var priced = mapper.toCached(productItem());
         var unit = new CachedUnit(BASE_UNIT_ID, "Piece", BigDecimal.ONE, true, Map.of(WHOLESALE, new BigDecimal("80")));

@@ -113,7 +113,7 @@ class ProductRepositoryIT extends IntegrationTest {
         var pages = allPages(FOLDER_ID);
 
         assertThat(pages).extracting(page -> page.items().stream().map(ProductItem::getBrowseName).toList())
-                .containsExactly(List.of("Apple", "Banana"), List.of("Cherry", "Date"), List.of("Elderberry"));
+                .containsExactly(List.of("apple", "banana"), List.of("cherry", "date"), List.of("elderberry"));
     }
 
     @Test

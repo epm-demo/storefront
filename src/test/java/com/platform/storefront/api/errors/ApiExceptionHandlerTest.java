@@ -21,8 +21,14 @@ import java.util.Spliterators;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.support.ResourceBundleMessageSource;
+import org.springframework.core.MethodParameter;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.mock.http.MockHttpInputMessage;
+import org.springframework.validation.BeanPropertyBindingResult;
+import org.springframework.validation.FieldError;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 
 class ApiExceptionHandlerTest {
 
@@ -113,6 +119,40 @@ class ApiExceptionHandlerTest {
                 .handleConstraintViolation(new ConstraintViolationException(Set.<ConstraintViolation<?>>of(violation)));
 
         assertProblem(problem, HttpStatus.BAD_REQUEST, "Invalid request parameter: .");
+    }
+
+    @Test
+    void handleInvalidBody_shouldListFieldsSortedWithoutValues_whenBodyFieldsInvalid() throws Exception {
+        var target = new Object();
+        var bindingResult = new BeanPropertyBindingResult(target, "request");
+        bindingResult.addError(new FieldError("request", "quantity", "0", false, null, null, "must be positive"));
+        bindingResult.addError(new FieldError("request", "lines[0].quantity", "0", false, null, null, "bad"));
+        bindingResult.addError(new FieldError("request", "quantity", "0", false, null, null, "again"));
+        var method = Paged.class.getDeclaredMethod("list", int.class, int.class);
+        var exception = new MethodArgumentNotValidException(new MethodParameter(method, 0), bindingResult);
+
+        var problem = handler.handleInvalidBody(exception);
+
+        assertProblem(problem, HttpStatus.BAD_REQUEST, "Invalid request field: lines[0].quantity, quantity.");
+    }
+
+    @Test
+    void handleUnreadableBody_shouldReturnBundleMessageWithoutParserDetails_whenBodyMalformed() {
+        var exception = new HttpMessageNotReadableException("JSON parse error: Cannot deserialize value",
+                new MockHttpInputMessage(new byte[0]));
+
+        var problem = handler.handleUnreadableBody(exception);
+
+        assertProblem(problem, HttpStatus.BAD_REQUEST,
+                "The request body is malformed or contains an invalid value.");
+    }
+
+    @Test
+    void handleInvalidRequest_shouldReturnBundleMessage_whenUnitPriceTooLarge() {
+        var problem = handler.handleInvalidRequest(InvalidRequestException.unitPriceTooLarge("product-1", "unit-2"));
+
+        assertProblem(problem, HttpStatus.BAD_REQUEST,
+                "The unit price of product product-1, unit unit-2 exceeds the supported limit.");
     }
 
     private static ConstraintViolationException violationsFor(int limit, int offset) throws Exception {

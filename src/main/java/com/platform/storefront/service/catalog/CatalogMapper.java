@@ -89,6 +89,7 @@ public class CatalogMapper {
     private Optional<ProductUnitDto> toUnitDto(CachedUnit unit, String clientPriceTypeId) {
         return priceSelector
                 .forClient(unit.pricesByPriceType(), clientPriceTypeId)
+                .filter(priceSelector::fitsMoneyLimit)
                 .map(price -> new ProductUnitDto(
                         unit.unitId(),
                         unit.name(),
