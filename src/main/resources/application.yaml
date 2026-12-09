@@ -4,6 +4,8 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+  jackson:
+    default-property-inclusion: non_null
   messages:
     basename: messages
     fallback-to-system-locale: false

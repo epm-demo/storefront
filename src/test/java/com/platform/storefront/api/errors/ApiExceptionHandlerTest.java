@@ -1,12 +1,23 @@
 package com.platform.storefront.api.errors;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.platform.storefront.service.exceptions.InvalidCursorException;
 import com.platform.storefront.service.exceptions.InvalidRequestException;
 import com.platform.storefront.service.exceptions.ResourceNotFoundException;
 import com.platform.storefront.service.exceptions.UnknownCallerException;
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.ConstraintViolationException;
+import jakarta.validation.Path;
+import jakarta.validation.Validation;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Positive;
 import java.nio.charset.StandardCharsets;
+import java.util.Set;
+import java.util.Spliterators;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.support.ResourceBundleMessageSource;
@@ -61,6 +72,60 @@ class ApiExceptionHandlerTest {
         var problem = handler.handleInvalidCursor(new InvalidCursorException());
 
         assertProblem(problem, HttpStatus.BAD_REQUEST, "The cursor is invalid.");
+    }
+
+    @Test
+    void handleConstraintViolation_shouldNameParameterAndOmitValue_whenSingleParameterInvalid() throws Exception {
+        var exception = violationsFor(7777, 1);
+
+        var problem = handler.handleConstraintViolation(exception);
+
+        assertProblem(problem, HttpStatus.BAD_REQUEST, "Invalid request parameter: limit.");
+        assertThat(problem.getDetail()).doesNotContain("7777");
+    }
+
+    @Test
+    void handleConstraintViolation_shouldListParametersSorted_whenSeveralInvalid() throws Exception {
+        var exception = violationsFor(7777, -5);
+
+        var problem = handler.handleConstraintViolation(exception);
+
+        assertProblem(problem, HttpStatus.BAD_REQUEST, "Invalid request parameter: limit, offset.");
+    }
+
+    @Test
+    void handleConstraintViolation_shouldListParameterOnce_whenItHasSeveralViolations() throws Exception {
+        var exception = violationsFor(1, -5);
+
+        var problem = handler.handleConstraintViolation(exception);
+
+        assertProblem(problem, HttpStatus.BAD_REQUEST, "Invalid request parameter: offset.");
+    }
+
+    @Test
+    void handleConstraintViolation_shouldRenderEmptyName_whenPropertyPathHasNoNodes() {
+        var path = mock(Path.class);
+        when(path.spliterator()).thenReturn(Spliterators.emptySpliterator());
+        ConstraintViolation<?> violation = mock(ConstraintViolation.class);
+        when(violation.getPropertyPath()).thenReturn(path);
+
+        var problem = handler
+                .handleConstraintViolation(new ConstraintViolationException(Set.<ConstraintViolation<?>>of(violation)));
+
+        assertProblem(problem, HttpStatus.BAD_REQUEST, "Invalid request parameter: .");
+    }
+
+    private static ConstraintViolationException violationsFor(int limit, int offset) throws Exception {
+        var validator = Validation.buildDefaultValidatorFactory().getValidator();
+        var method = Paged.class.getDeclaredMethod("list", int.class, int.class);
+        var violations = validator.forExecutables()
+                .validateParameters(new Paged(), method, new Object[]{limit, offset});
+        return new ConstraintViolationException(violations);
+    }
+
+    static class Paged {
+
+        void list(@Max(100) int limit, @Min(1) @Positive int offset) {}
     }
 
     private static void assertProblem(ProblemDetail problem, HttpStatus status, String detail) {

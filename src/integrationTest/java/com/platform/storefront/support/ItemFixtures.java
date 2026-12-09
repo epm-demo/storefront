@@ -20,7 +20,20 @@ public final class ItemFixtures {
     private ItemFixtures() {}
 
     public static ClientItem client(String clientId, String subjectId) {
-        return new ClientItem(clientId, clientId + "@example.com", "Client " + clientId, PRICE_TYPE_ID, subjectId);
+        return client(clientId, subjectId, PRICE_TYPE_ID);
+    }
+
+    public static ClientItem client(String clientId, String subjectId, String priceTypeId) {
+        return new ClientItem(clientId, clientId + "@example.com", "Client " + clientId, priceTypeId, subjectId);
+    }
+
+    public static ClientItem newClient(String priceTypeId) {
+        return client(UUID.randomUUID().toString(), UUID.randomUUID().toString(), priceTypeId);
+    }
+
+    public static ProductItem product(String productId, String folderId, String name, List<UnitItem> units,
+            List<PriceItem> prices) {
+        return product(productId, folderId, name).toBuilder().units(units).prices(prices).build();
     }
 
     public static ProductItem product(String productId, String folderId, String name) {

@@ -4,23 +4,25 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.platform.storefront.cache.FolderTreeCache;
 import com.platform.storefront.domain.client.ClientItem;
 import com.platform.storefront.service.catalog.ProductPlacementAdvisor;
 import java.io.UnsupportedEncodingException;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.data.redis.connection.RedisConnection;
-import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
@@ -48,11 +50,16 @@ public abstract class IntegrationTest {
     @MockitoBean
     protected ProductPlacementAdvisor placementAdvisor;
 
+    @Autowired
+    private FolderTreeCache folderTreeCache;
+
     protected final MessageBus bus = MessageBus.instance();
 
     protected final DynamoDbTables tables = DynamoDbTables.instance();
 
     protected final CognitoFixture cognito = CognitoFixture.instance();
+
+    private final RedisStore redisStore = RedisStore.instance();
 
     @DynamicPropertySource
     static void containerProperties(DynamicPropertyRegistry registry) {
@@ -90,7 +97,8 @@ public abstract class IntegrationTest {
                 .atMost(QUEUE_SETTLE_TIMEOUT)
                 .until(() -> bus.isDrained(MessageBus.STOREFRONT_QUEUE));
         tables.truncate();
-        redis.execute((RedisCallback<Void>) IntegrationTest::flushAll);
+        redisStore.flushAll();
+        clearFolderTreeCache();
         cognito.deleteAllUsers();
     }
 
@@ -146,12 +154,18 @@ public abstract class IntegrationTest {
                 .until(() -> bus.receiveAll(STOREFRONT_DLQ), messages -> !messages.isEmpty());
     }
 
+    protected List<Message> awaitMessages(String queueName) {
+        return await()
+                .atMost(QUEUE_SETTLE_TIMEOUT)
+                .until(() -> bus.receiveAll(queueName), messages -> !messages.isEmpty());
+    }
+
     protected JsonNode json(String content) {
         return jsonMapper.readTree(content);
     }
 
-    private static Void flushAll(RedisConnection connection) {
-        connection.serverCommands().flushAll();
-        return null;
+    private void clearFolderTreeCache() {
+        var cache = (Cache<?, ?>) ReflectionTestUtils.getField(folderTreeCache, "cache");
+        Objects.requireNonNull(cache, "FolderTreeCache has no Caffeine cache field").invalidateAll();
     }
 }
