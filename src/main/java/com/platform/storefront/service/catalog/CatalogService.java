@@ -38,10 +38,7 @@ public class CatalogService {
         if (!FolderTrees.contains(loadTree(), folderId)) {
             throw new ResourceNotFoundException("Folder", folderId.toString());
         }
-        var page = productPageCache
-                .get(folderId.toString(), limit, cursor)
-                .orElseGet(() -> loadAndCachePage(folderId.toString(), limit, cursor));
-        return catalogMapper.toPageDto(page, client.getPriceTypeId());
+        return firstPageWithItems(folderId.toString(), limit, cursor, client.getPriceTypeId());
     }
 
     public ProductDto product(UUID productId) {
@@ -59,6 +56,20 @@ public class CatalogService {
 
     private List<CachedFolder> loadTree() {
         return folderTreeCache.getOrLoad(() -> FolderTrees.assemble(folderService.readTree()));
+    }
+
+    private ProductPageDto firstPageWithItems(String folderId, int limit, Optional<String> cursor,
+            String priceTypeId) {
+        var page = catalogMapper.toPageDto(storedPage(folderId, limit, cursor), priceTypeId);
+        while (page.getItems().isEmpty() && page.getNextCursor() != null) {
+            page = catalogMapper.toPageDto(storedPage(folderId, limit, Optional.of(page.getNextCursor())), priceTypeId);
+        }
+        return page;
+    }
+
+    private CachedPage storedPage(String folderId, int limit, Optional<String> cursor) {
+        return productPageCache.get(folderId, limit, cursor)
+                .orElseGet(() -> loadAndCachePage(folderId, limit, cursor));
     }
 
     private CachedPage loadAndCachePage(String folderId, int limit, Optional<String> cursor) {

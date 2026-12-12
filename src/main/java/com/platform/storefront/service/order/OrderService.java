@@ -82,7 +82,7 @@ public class OrderService {
         var coefficient = new BigDecimal(unit.getCoefficient());
         var unitPrice = priceSelector.basePrice(product, client.getPriceTypeId())
                 .map(basePrice -> priceSelector.unitPrice(basePrice, coefficient))
-                .orElseThrow(() -> InvalidRequestException.productNotAvailable(productId));
+                .orElseThrow(() -> InvalidRequestException.productNotListed(productId));
         if (!priceSelector.fitsMoneyLimit(unitPrice)) {
             throw InvalidRequestException.unitPriceTooLarge(productId, unit.getUnitId());
         }

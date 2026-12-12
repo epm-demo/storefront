@@ -130,6 +130,20 @@ class PriceSelectorTest {
         assertThat(priceSelector.forClient(prices, UNKNOWN)).isEmpty();
     }
 
+    @Test
+    void forClient_shouldReturnEmpty_whenClientPricePresentButNoDefaultPrice() {
+        var prices = Map.of(WHOLESALE, new BigDecimal("80.00"));
+
+        assertThat(priceSelector.forClient(prices, WHOLESALE)).isEmpty();
+    }
+
+    @Test
+    void basePrice_shouldReturnEmpty_whenProductHasClientPriceButNoDefaultPrice() {
+        var product = productWithPrices(price(WHOLESALE, "80.00", false));
+
+        assertThat(priceSelector.basePrice(product, WHOLESALE)).isEmpty();
+    }
+
     @ParameterizedTest
     @CsvSource({"9999999999.99,true", "0.00,true", "10000000000.00,false", "99999999999.00,false"})
     void fitsMoneyLimit_shouldTellWhetherIntegerPartHasAtMostTenDigits_whenPriceGiven(String price, boolean expected) {

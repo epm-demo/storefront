@@ -38,8 +38,8 @@ public class PriceSelector {
     }
 
     public Optional<BigDecimal> forClient(Map<String, BigDecimal> pricesByPriceType, String clientPriceTypeId) {
-        return Optional.ofNullable(pricesByPriceType.get(clientPriceTypeId))
-                .or(() -> Optional.ofNullable(pricesByPriceType.get(DEFAULT_PRICE_TYPE_KEY)));
+        return Optional.ofNullable(pricesByPriceType.get(DEFAULT_PRICE_TYPE_KEY))
+                .map(defaultPrice -> pricesByPriceType.getOrDefault(clientPriceTypeId, defaultPrice));
     }
 
     private Map<String, BigDecimal> pricesByPriceType(ProductItem product, UnaryOperator<BigDecimal> conversion) {

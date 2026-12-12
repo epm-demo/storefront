@@ -42,6 +42,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
 import software.amazon.awssdk.services.dynamodb.model.UpdateItemRequest;
@@ -173,6 +174,22 @@ class OrderFlowIT extends IntegrationTest {
         var result = placeOrder(unpricedId, BASE_UNIT_ID, "1");
 
         assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    void placeOrder_shouldAnswer400ProductNotListed_whenProductHasCallerPriceButNoDefaultPrice() {
+        var unlistedId = UUID.randomUUID().toString();
+        productRepository.createIfAbsent(product(unlistedId, FOLDER_ID, "Olive oil",
+                List.of(new UnitItem(BASE_UNIT_ID, "bottle", "1", true)),
+                List.of(new PriceItem(WHOLESALE_PRICE_TYPE_ID, "790.00", false))));
+
+        var result = placeOrder(unlistedId, BASE_UNIT_ID, "1");
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(result.getResponse().getContentType()).isEqualTo(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+        assertThat(body(result).get("detail").asString())
+                .isEqualTo("Product " + unlistedId + " is not listed in the catalog and cannot be ordered.");
+        assertThat(orderRepository.findByClient(client.getClientId(), 10, Optional.empty()).items()).isEmpty();
     }
 
     @Test

@@ -39,6 +39,11 @@ storefront:
     topic-arn: ${STOREFRONT_TOPIC_ARN:}
     topic-name: ${STOREFRONT_TOPIC_NAME:events}
     queue-name: ${STOREFRONT_QUEUE_NAME:storefront}
+    client:
+      connection-timeout: ${STOREFRONT_AWS_CONNECTION_TIMEOUT:2s}
+      api-call-attempt-timeout: ${STOREFRONT_AWS_API_CALL_ATTEMPT_TIMEOUT:2s}
+      api-call-timeout: ${STOREFRONT_AWS_API_CALL_TIMEOUT:5s}
+      max-attempts: ${STOREFRONT_AWS_MAX_ATTEMPTS:2}
   dynamodb:
     tables:
       folders: ${STOREFRONT_TABLE_FOLDERS:storefront-folders}

@@ -33,12 +33,14 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /folders/{folderId}/products:
     get:
       tags: [Catalog]
       operationId: listFolderProducts
       summary: List the products of a folder
-      description: Returns 400 for an invalid limit or cursor and 404 when the folder does not exist.
+      description: Returns 400 for an invalid limit or cursor and 404 when the folder does not exist. A page is never empty while `nextCursor` is present; an empty page is always the last one.
       parameters:
         - $ref: '#/components/parameters/FolderId'
         - $ref: '#/components/parameters/Limit'
@@ -56,6 +58,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
         '404':
           $ref: '#/components/responses/NotFound'
   /products/{productId}:
@@ -63,7 +67,7 @@ paths:
       tags: [Catalog]
       operationId: getProduct
       summary: Get a product
-      description: Returns 404 when the product does not exist or has no price for the caller.
+      description: Returns 404 when the product does not exist or is not listed in the catalog, which is the case when it has no price of the default price type.
       parameters:
         - $ref: '#/components/parameters/ProductId'
       responses:
@@ -77,6 +81,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
         '404':
           $ref: '#/components/responses/NotFound'
   /orders:
@@ -84,7 +90,7 @@ paths:
       tags: [Orders]
       operationId: placeOrder
       summary: Place an order
-      description: The order is accepted for processing; its result is available through the order resource. Returns 400 for invalid lines, an unknown product or unit, a product that is not available to the caller, or a unit price above the supported limit.
+      description: The order is accepted for processing; its result is available through the order resource. Returns 400 for invalid lines, an unknown product or unit, a product that is not listed in the catalog (it has no price of the default price type), or a unit price above the supported limit.
       requestBody:
         required: true
         content:
@@ -104,6 +110,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
     get:
       tags: [Orders]
       operationId: listOrders
@@ -124,6 +132,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /orders/{orderId}:
     get:
       tags: [Orders]
@@ -142,6 +152,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
         '404':
           $ref: '#/components/responses/NotFound'
   /reports:
@@ -149,7 +161,7 @@ paths:
       tags: [Reports]
       operationId: requestReport
       summary: Request a report
-      description: The report is generated asynchronously. Returns 400 when `from` is after `to`.
+      description: The report is generated asynchronously. Returns 400 when `from` is after `to`, or when `from` or `to` is not a calendar date.
       requestBody:
         required: true
         content:
@@ -169,6 +181,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
 components:
   securitySchemes:
     bearerAuth:
@@ -228,6 +242,12 @@ components:
             $ref: '#/components/schemas/Problem'
     NotFound:
       description: The requested resource does not exist
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    ServiceUnavailable:
+      description: A storage or identity service the API depends on is unreachable or timed out; retry later
       content:
         application/problem+json:
           schema:
@@ -405,9 +425,15 @@ components:
         from:
           type: string
           format: date
+          description: Calendar date, `YYYY-MM-DD`. A date-time or a number is rejected.
+          example: '2026-01-01'
+          x-field-extra-annotation: '@com.fasterxml.jackson.annotation.JsonFormat(lenient = com.fasterxml.jackson.annotation.OptBoolean.FALSE)'
         to:
           type: string
           format: date
+          description: Calendar date, `YYYY-MM-DD`. A date-time or a number is rejected.
+          example: '2026-01-31'
+          x-field-extra-annotation: '@com.fasterxml.jackson.annotation.JsonFormat(lenient = com.fasterxml.jackson.annotation.OptBoolean.FALSE)'
     ReportReference:
       type: object
       required: [requestId]

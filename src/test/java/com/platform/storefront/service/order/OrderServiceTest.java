@@ -132,7 +132,7 @@ class OrderServiceTest {
     void placeOrder_shouldRoundLineTotalHalfUp_whenQuantityGivesHalfCent() {
         var product = product();
         product.setUnits(List.of(new UnitItem(BOX_UNIT_ID.toString(), "Box", "1", false)));
-        product.setPrices(List.of(new PriceItem(PRICE_TYPE, "0.05", false)));
+        product.setPrices(clientPriceOverDefault("0.05"));
         givenProduct(product);
         givenEnvelope();
 
@@ -171,7 +171,7 @@ class OrderServiceTest {
     @Test
     void placeOrder_shouldThrowInvalidRequest_whenOrderTotalExceedsMoneyLimit() {
         var product = product();
-        product.setPrices(List.of(new PriceItem(PRICE_TYPE, "700000000.00", false)));
+        product.setPrices(clientPriceOverDefault("700000000.00"));
         product.setUnits(List.of(new UnitItem(BOX_UNIT_ID.toString(), "Box", "1", false)));
         givenProduct(product);
 
@@ -263,22 +263,22 @@ class OrderServiceTest {
     }
 
     @Test
-    void placeOrder_shouldThrowInvalidRequest_whenProductHasNoApplicablePrice() {
+    void placeOrder_shouldThrowProductNotListed_whenProductHasClientPriceButNoDefaultPrice() {
         var product = product();
-        product.setPrices(List.of(new PriceItem("retail", "100.00", false)));
+        product.setPrices(List.of(new PriceItem(PRICE_TYPE, "80.00", false)));
         givenProduct(product);
 
         assertThatThrownBy(() -> orderService.placeOrder(request(line("1"))))
                 .isInstanceOf(InvalidRequestException.class)
                 .extracting("code")
-                .isEqualTo("error.bad-request.product-not-available");
+                .isEqualTo("error.bad-request.product-not-listed");
         verify(orderRepository, never()).saveWithOutbox(any(), any());
     }
 
     @Test
     void placeOrder_shouldThrowInvalidRequest_whenUnitPriceExceedsMoneyLimit() {
         var product = product();
-        product.setPrices(List.of(new PriceItem(PRICE_TYPE, "900000000.00", false)));
+        product.setPrices(clientPriceOverDefault("900000000.00"));
         givenProduct(product);
 
         assertThatThrownBy(() -> orderService.placeOrder(request(line("1"))))
@@ -292,7 +292,7 @@ class OrderServiceTest {
     void placeOrder_shouldThrowInvalidRequest_whenRoundingPushesUnitPriceOverMoneyLimit() {
         var product = product();
         product.setUnits(List.of(new UnitItem(BOX_UNIT_ID.toString(), "Box", "1", false)));
-        product.setPrices(List.of(new PriceItem(PRICE_TYPE, "9999999999.995", false)));
+        product.setPrices(clientPriceOverDefault("9999999999.995"));
         givenProduct(product);
 
         assertThatThrownBy(() -> orderService.placeOrder(request(line("1"))))
@@ -367,6 +367,10 @@ class OrderServiceTest {
                 .units(List.of(new UnitItem(BOX_UNIT_ID.toString(), "Box", "12", false)))
                 .prices(List.of(new PriceItem("retail", "100.00", true), new PriceItem(PRICE_TYPE, "80.00", false)))
                 .build();
+    }
+
+    private static List<PriceItem> clientPriceOverDefault(String clientPrice) {
+        return List.of(new PriceItem("retail", "100.00", true), new PriceItem(PRICE_TYPE, clientPrice, false));
     }
 
     private static PlaceOrderLineDto line(String quantity) {

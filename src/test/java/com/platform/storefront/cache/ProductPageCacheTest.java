@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.platform.storefront.config.CacheProperties;
+import com.platform.storefront.logging.LogEvent;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.List;
@@ -23,13 +24,15 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.data.redis.RedisSystemException;
 import org.springframework.data.redis.core.HashOperations;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
-@ExtendWith(MockitoExtension.class)
+@ExtendWith({MockitoExtension.class, OutputCaptureExtension.class})
 @MockitoSettings(strictness = Strictness.LENIENT)
 class ProductPageCacheTest {
 
@@ -92,6 +95,18 @@ class ProductPageCacheTest {
         when(redis.delete(KEY)).thenThrow(REDIS_DOWN);
 
         assertThatCode(() -> cache.evictFolder(FOLDER_ID)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void evictFolder_shouldLogCacheUnavailableForEviction_whenRedisDown(CapturedOutput output) {
+        when(redis.delete(KEY)).thenThrow(REDIS_DOWN);
+
+        cache.evictFolder(FOLDER_ID);
+
+        assertThat(output.getAll())
+                .contains(LogEvent.PAGE_CACHE_UNAVAILABLE.name())
+                .contains("operation=\"evict\"")
+                .contains("folderId=\"" + FOLDER_ID + "\"");
     }
 
     @Test

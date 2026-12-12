@@ -30,7 +30,7 @@ import software.amazon.awssdk.services.sqs.model.Message;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-@SpringBootTest
+@SpringBootTest(properties = "storefront.security.jwk-set-uri=${storefront.security.issuer-uri}/.well-known/jwks.json")
 @AutoConfigureMockMvc
 public abstract class IntegrationTest {
 
@@ -84,7 +84,6 @@ public abstract class IntegrationTest {
         registry.add("storefront.dynamodb.tables.outbox", () -> DynamoDbTables.OUTBOX);
         registry.add("storefront.cognito.user-pool-id", () -> poolId);
         registry.add("storefront.security.issuer-uri", () -> issuerUri);
-        registry.add("storefront.security.jwk-set-uri", () -> issuerUri + "/.well-known/jwks.json");
         registry.add("storefront.outbox.enabled", () -> "true");
         registry.add("storefront.outbox.poll-interval", () -> "1h");
         registry.add("storefront.consumer.enabled", () -> "true");

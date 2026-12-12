@@ -27,7 +27,16 @@ The outbox publisher scans, publishes and deletes items; two copies may occasion
 ## Caches
 
 - The folder tree and client-by-subject lookups are local Caffeine caches with no invalidation; they expire by TTL.
-- Product pages per folder live in Redis with all price types, are evicted when a product in the folder is written, and fall back to DynamoDB when Redis is unavailable.
+- Product pages per folder live in Redis with all price types, are evicted when a product in the folder is written, and fall back to DynamoDB when Redis is unavailable. A failed read, write or eviction logs `PAGE_CACHE_UNAVAILABLE`.
+- Stored pages are shared by all callers and filtered per caller after the read, so `CatalogService` reads on through the next stored pages until a page has items or the folder ends. The API never returns an empty page with a `nextCursor`.
+
+## Catalog listing
+
+A product is listed only if it has a price of the default price type; the client's own price type only overrides the amount. An unlisted product is missing from its folder, answers 404 by id, and an order line for it is refused with the 400 `error.bad-request.product-not-listed`.
+
+## AWS failures
+
+The sync DynamoDB, SNS and Cognito clients get connection, attempt and call timeouts and a retry count from `storefront.aws.client` (`STOREFRONT_AWS_*`). A network or timeout failure (an `SdkClientException` that is a call or attempt timeout or has an I/O cause) becomes a 503 Problem in `ApiExceptionHandler`; any other client failure is logged at ERROR and answers the generic 500, and service errors from AWS are not mapped. The SQS async client keeps the SDK defaults because of its long poll. The JWKS fetch uses the same connection and attempt timeouts; when it fails, `KeySourceAwareFailureHandler` hands the `RemoteKeySourceException` to `ApiExceptionHandler` for the same 503, and every other token failure stays a 401.
 
 ## DynamoDB tables
 
