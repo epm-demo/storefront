@@ -40,9 +40,10 @@ dependencies {
     implementation("io.awspring.cloud:spring-cloud-aws-starter-dynamodb")
     implementation("software.amazon.awssdk:cognitoidentityprovider")
     implementation("com.github.ben-manes.caffeine:caffeine")
-    implementation("com.google.genai:google-genai:2.8.0")
+    implementation("com.anthropic:anthropic-java:3.21.0")
     implementation("io.github.resilience4j:resilience4j-circuitbreaker:2.4.0")
     implementation("io.github.resilience4j:resilience4j-retry:2.4.0")
+    implementation("io.github.resilience4j:resilience4j-bulkhead:2.4.0")
     implementation("com.github.f4b6a3:uuid-creator:6.1.1")
     compileOnly("org.projectlombok:lombok")
     annotationProcessor("org.projectlombok:lombok")
@@ -141,6 +142,7 @@ tasks.register<Test>("liveTest") {
     testClassesDirs = sourceSets.test.get().output.classesDirs
     classpath = sourceSets.test.get().runtimeClasspath
     useJUnitPlatform { includeTags("live") }
+    testLogging.showStandardStreams = true
 }
 
 configurations {
@@ -176,13 +178,26 @@ val coverageExcludes = listOf(
     "com/platform/storefront/dto/**",
     "com/platform/storefront/StorefrontApplication*",
     "com/platform/storefront/config/**/*Properties*",
-    "com/platform/storefront/config/ai/GeminiClientConfig*",
+    "com/platform/storefront/config/ai/ClaudeClientConfig*",
 )
 
 val coverageClasses = files(sourceSets.main.map { main -> main.output.classesDirs.map { fileTree(it) { exclude(coverageExcludes) } } })
+    .builtBy(tasks.classes)
 val coverageExecutionData = fileTree(layout.buildDirectory.dir("jacoco")) { include("test.exec", "integrationTest.exec") }
 
+val checkCoverageInputs by tasks.registering {
+    dependsOn(tasks.classes)
+    mustRunAfter(tasks.test, tasks.named("integrationTest"))
+    doLast {
+        check(!coverageClasses.isEmpty) { "No compiled classes to measure coverage for" }
+        check(coverageExecutionData.files.any { it.length() > 0 }) {
+            "No JaCoCo execution data (test.exec, integrationTest.exec) found in build/jacoco"
+        }
+    }
+}
+
 tasks.jacocoTestReport {
+    dependsOn(checkCoverageInputs)
     classDirectories.setFrom(coverageClasses)
     executionData.setFrom(coverageExecutionData)
     mustRunAfter(tasks.test, tasks.named("integrationTest"))
@@ -193,6 +208,7 @@ tasks.jacocoTestReport {
 }
 
 tasks.jacocoTestCoverageVerification {
+    dependsOn(checkCoverageInputs)
     classDirectories.setFrom(coverageClasses)
     executionData.setFrom(coverageExecutionData)
     mustRunAfter(tasks.test, tasks.named("integrationTest"))

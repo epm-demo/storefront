@@ -13,15 +13,21 @@ import org.springframework.validation.annotation.Validated;
 @Validated
 @ConfigurationProperties("storefront.ai")
 public record AiProperties(
-        String projectId,
-        @NotBlank String location,
         @NotBlank String model,
-        @NotBlank String thinkingLevel,
+        @NotNull Thinking thinking,
+        @NotBlank String effort,
+        @Positive long maxTokens,
         @NotNull Duration timeout,
         @Positive int maxAttempts,
         @NotNull Duration retryWait,
         @NotNull @Valid CircuitBreaker circuitBreaker,
+        @NotNull @Valid Bulkhead bulkhead,
         @NotNull @Valid Prompt prompt) {
+
+    public enum Thinking {
+        OFF,
+        ADAPTIVE
+    }
 
     public record CircuitBreaker(
             @Positive int slidingWindowSize,
@@ -29,6 +35,8 @@ public record AiProperties(
             @Positive int failureRateThreshold,
             @NotNull Duration waitInOpenState,
             @Positive int halfOpenCalls) {}
+
+    public record Bulkhead(@Positive int maxConcurrentCalls, @NotNull Duration maxWait) {}
 
     public record Prompt(
             @NotBlank String system,

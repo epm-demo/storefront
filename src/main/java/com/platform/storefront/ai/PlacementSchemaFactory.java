@@ -7,8 +7,8 @@ import static com.platform.storefront.ai.AnswerFields.PARENT_DIRECTORY_ID;
 import static com.platform.storefront.ai.AnswerFields.ROOT_DIRECTORY_ID;
 import static com.platform.storefront.ai.AnswerFields.STOREFRONT_NAME;
 
-import com.google.genai.types.Schema;
-import com.google.genai.types.Type;
+import com.anthropic.core.JsonValue;
+import com.anthropic.models.messages.JsonOutputFormat;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -18,23 +18,36 @@ import org.springframework.stereotype.Component;
 @Component
 class PlacementSchemaFactory {
 
-    Schema create(NumberedTree numbering) {
-        var newFolderBranch = newFolderBranch(numbering);
-        if (numbering.isEmpty()) {
-            return Schema.builder().anyOf(newFolderBranch).build();
+    static final String ANY_OF = "anyOf";
+    static final String TYPE = "type";
+    static final String PROPERTIES = "properties";
+    static final String REQUIRED = "required";
+    static final String ADDITIONAL_PROPERTIES = "additionalProperties";
+    static final String ENUM = "enum";
+
+    private static final String OBJECT_TYPE = "object";
+    private static final String STRING_TYPE = "string";
+    private static final String DESCRIPTION_KEY = "description";
+
+    JsonOutputFormat create(NumberedTree numbering) {
+        var branches = new ArrayList<Map<String, Object>>();
+        if (!numbering.isEmpty()) {
+            branches.add(existingFolderBranch(numbering));
         }
-        return Schema.builder()
-                .anyOf(existingFolderBranch(numbering), newFolderBranch)
+        branches.add(newFolderBranch(numbering));
+        var schema = JsonOutputFormat.Schema.builder()
+                .putAdditionalProperty(ANY_OF, JsonValue.from(branches))
                 .build();
+        return JsonOutputFormat.builder().schema(schema).build();
     }
 
-    private static Schema existingFolderBranch(NumberedTree numbering) {
+    private static Map<String, Object> existingFolderBranch(NumberedTree numbering) {
         var properties = namingProperties();
         properties.put(DIRECTORY_ID, idEnum("Number of the existing folder the product goes into", numbering.ids()));
         return objectOf(properties);
     }
 
-    private static Schema newFolderBranch(NumberedTree numbering) {
+    private static Map<String, Object> newFolderBranch(NumberedTree numbering) {
         var parentIds = new ArrayList<String>();
         parentIds.add(ROOT_DIRECTORY_ID);
         parentIds.addAll(numbering.ids());
@@ -47,35 +60,26 @@ class PlacementSchemaFactory {
         return objectOf(properties);
     }
 
-    private static Map<String, Schema> namingProperties() {
-        var properties = new LinkedHashMap<String, Schema>();
+    private static Map<String, Object> namingProperties() {
+        var properties = new LinkedHashMap<String, Object>();
         properties.put(STOREFRONT_NAME, text("Short customer-facing product name in sentence case"));
         properties.put(DESCRIPTION, text("One-sentence customer-facing product description"));
         return properties;
     }
 
-    private static Schema objectOf(Map<String, Schema> properties) {
-        var fieldNames = List.copyOf(properties.keySet());
-        return Schema.builder()
-                .type(Type.Known.OBJECT)
-                .properties(properties)
-                .required(fieldNames)
-                .propertyOrdering(fieldNames)
-                .build();
+    private static Map<String, Object> objectOf(Map<String, Object> properties) {
+        return Map.of(
+                TYPE, OBJECT_TYPE,
+                PROPERTIES, properties,
+                REQUIRED, List.copyOf(properties.keySet()),
+                ADDITIONAL_PROPERTIES, false);
     }
 
-    private static Schema idEnum(String description, List<String> ids) {
-        return Schema.builder()
-                .type(Type.Known.STRING)
-                .description(description)
-                .enum_(ids)
-                .build();
+    private static Map<String, Object> idEnum(String description, List<String> ids) {
+        return Map.of(TYPE, STRING_TYPE, DESCRIPTION_KEY, description, ENUM, ids);
     }
 
-    private static Schema text(String description) {
-        return Schema.builder()
-                .type(Type.Known.STRING)
-                .description(description)
-                .build();
+    private static Map<String, Object> text(String description) {
+        return Map.of(TYPE, STRING_TYPE, DESCRIPTION_KEY, description);
     }
 }

@@ -2,7 +2,7 @@ package com.platform.storefront.ai;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.google.genai.types.Content;
+import com.anthropic.models.messages.MessageParam;
 import com.platform.storefront.config.ai.AiProperties.Example;
 import com.platform.storefront.service.catalog.FolderPath;
 import com.platform.storefront.service.catalog.PlacementRequest;
@@ -24,7 +24,7 @@ class PlacementPromptBuilderTest {
 
         var call = builder.build(request);
 
-        assertThat(lastUserText(call.contents()))
+        assertThat(lastUserText(call.messages()))
                 .contains("1: Beverages\n2: Beverages > Juices\n3: Snacks");
         assertThat(call.numbering().folderIdOf(2)).contains("id-bev-juice");
     }
@@ -37,12 +37,11 @@ class PlacementPromptBuilderTest {
 
         var call = new PlacementPromptBuilder(properties).build(request);
 
-        assertThat(call.contents()).extracting(Content::role)
-                .extracting(role -> role.orElseThrow())
-                .containsExactly("user", "model", "user", "model", "user");
-        assertThat(call.contents()).extracting(PlacementPromptBuilderTest::text)
+        assertThat(call.messages()).extracting(message -> message.role().asString())
+                .containsExactly("user", "assistant", "user", "assistant", "user");
+        assertThat(call.messages()).extracting(PlacementPromptBuilderTest::text)
                 .startsWith("first in", "first out", "second in", "second out");
-        assertThat(lastUserText(call.contents())).contains("Name: Juice").contains("Category: Drinks");
+        assertThat(lastUserText(call.messages())).contains("Name: Juice").contains("Category: Drinks");
     }
 
     @Test
@@ -51,7 +50,7 @@ class PlacementPromptBuilderTest {
 
         var call = builder.build(request);
 
-        var userText = lastUserText(call.contents());
+        var userText = lastUserText(call.messages());
         assertThat(userText)
                 .contains("Name: Sauce (folderTree) $1 (categoryName)")
                 .contains("Category: Cat (productName)")
@@ -65,7 +64,7 @@ class PlacementPromptBuilderTest {
 
         var call = builder.build(request);
 
-        assertThat(lastUserText(call.contents())).endsWith("Folders:\n" + PlacementPromptBuilder.EMPTY_TREE_MARKER);
+        assertThat(lastUserText(call.messages())).endsWith("Folders:\n" + PlacementPromptBuilder.EMPTY_TREE_MARKER);
         assertThat(call.numbering().isEmpty()).isTrue();
     }
 
@@ -75,7 +74,7 @@ class PlacementPromptBuilderTest {
 
         var call = builder.build(request);
 
-        assertThat(lastUserText(call.contents()))
+        assertThat(lastUserText(call.messages()))
                 .isEqualTo("Name: Juice\nCategory: Drinks\nFolders:\n1: Beverages\n2: Beverages > Juices\n3: Snacks");
     }
 
@@ -85,14 +84,14 @@ class PlacementPromptBuilderTest {
 
         var call = builder.build(request);
 
-        assertThat(text(call.systemInstruction())).isEqualTo(AiTestFixtures.SYSTEM_PROMPT);
+        assertThat(call.systemPrompt()).isEqualTo(AiTestFixtures.SYSTEM_PROMPT);
     }
 
-    private static String lastUserText(List<Content> contents) {
-        return text(contents.getLast());
+    private static String lastUserText(List<MessageParam> messages) {
+        return text(messages.getLast());
     }
 
-    private static String text(Content content) {
-        return content.parts().orElseThrow().getFirst().text().orElseThrow();
+    private static String text(MessageParam message) {
+        return message.content().asString();
     }
 }

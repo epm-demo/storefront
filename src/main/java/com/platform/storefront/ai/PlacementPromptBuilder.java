@@ -1,7 +1,6 @@
 package com.platform.storefront.ai;
 
-import com.google.genai.types.Content;
-import com.google.genai.types.Part;
+import com.anthropic.models.messages.MessageParam;
 import com.platform.storefront.config.ai.AiProperties;
 import com.platform.storefront.service.catalog.PlacementRequest;
 import java.util.ArrayList;
@@ -21,8 +20,6 @@ class PlacementPromptBuilder {
 
     static final String EMPTY_TREE_MARKER = "(no folders yet)";
 
-    private static final String USER_ROLE = "user";
-    private static final String MODEL_ROLE = "model";
     private static final String PRODUCT_NAME = "productName";
     private static final String CATEGORY_NAME = "categoryName";
     private static final String FOLDER_TREE = "folderTree";
@@ -33,17 +30,17 @@ class PlacementPromptBuilder {
 
     PromptedCall build(PlacementRequest request) {
         var numbering = new NumberedTree(request.folders());
-        var contents = new ArrayList<>(exampleTurns());
-        contents.add(turn(USER_ROLE, userText(request, numbering)));
-        var systemInstruction = Content.fromParts(Part.fromText(properties.prompt().system()));
-        return new PromptedCall(List.copyOf(contents), systemInstruction, numbering);
+        var messages = new ArrayList<>(exampleTurns());
+        messages.add(MessageParam.ofUser(userText(request, numbering)));
+        return new PromptedCall(List.copyOf(messages), properties.prompt().system(), numbering);
     }
 
-    private List<Content> exampleTurns() {
+    private List<MessageParam> exampleTurns() {
         return properties.prompt()
                 .examples()
                 .stream()
-                .flatMap(example -> Stream.of(turn(USER_ROLE, example.input()), turn(MODEL_ROLE, example.output())))
+                .flatMap(example -> Stream.of(
+                        MessageParam.ofUser(example.input()), MessageParam.ofAssistant(example.output())))
                 .toList();
     }
 
@@ -70,9 +67,5 @@ class PlacementPromptBuilder {
 
     private static String withoutBraces(String productValue) {
         return productValue.replace('{', '(').replace('}', ')');
-    }
-
-    private static Content turn(String role, String text) {
-        return Content.builder().role(role).parts(Part.fromText(text)).build();
     }
 }

@@ -1,6 +1,6 @@
 package com.platform.storefront.ai;
 
-import com.google.genai.types.Content;
+import com.anthropic.models.messages.MessageParam;
 import java.util.List;
 
-record PromptedCall(List<Content> contents, Content systemInstruction, NumberedTree numbering) {}
+record PromptedCall(List<MessageParam> messages, String systemPrompt, NumberedTree numbering) {}

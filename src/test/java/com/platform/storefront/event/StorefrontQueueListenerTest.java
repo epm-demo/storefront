@@ -13,12 +13,12 @@ import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -44,6 +44,7 @@ class StorefrontQueueListenerTest {
     @Mock
     private EventDispatcher dispatcher;
 
+    @InjectMocks
     private StorefrontQueueListener listener;
 
     @BeforeAll
@@ -54,11 +55,6 @@ class StorefrontQueueListenerTest {
     @AfterAll
     static void stopValidation() {
         validatorFactory.close();
-    }
-
-    @BeforeEach
-    void setUp() {
-        listener = new StorefrontQueueListener(dispatcher);
     }
 
     @Test
