@@ -1,5 +1,6 @@
 package com.platform.storefront.support;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -95,6 +96,17 @@ public final class MessageBus {
                 .attributes();
         return "0".equals(attributes.get(QueueAttributeName.APPROXIMATE_NUMBER_OF_MESSAGES))
                 && "0".equals(attributes.get(QueueAttributeName.APPROXIMATE_NUMBER_OF_MESSAGES_NOT_VISIBLE));
+    }
+
+    public void setVisibilityTimeout(String queueName, Duration visibilityTimeout) {
+        sqsClient.setQueueAttributes(request -> request
+                .queueUrl(queueUrls.get(queueName))
+                .attributes(Map.of(QueueAttributeName.VISIBILITY_TIMEOUT,
+                        String.valueOf(visibilityTimeout.toSeconds()))));
+    }
+
+    public void resetVisibilityTimeout(String queueName) {
+        setVisibilityTimeout(queueName, Duration.ofSeconds(Long.parseLong(VISIBILITY_TIMEOUT_SECONDS)));
     }
 
     public void purge(String queueName) {
