@@ -36,6 +36,17 @@ Outside the `local` profile the service needs `STOREFRONT_JWT_ISSUER_URI` and `S
 
 With the `local` profile, bearer tokens are parsed without signature or issuer validation. This is for local development only. The caller is still resolved by the token subject.
 
+### AWS timeouts
+
+DynamoDB, SNS and Cognito calls are bounded so that an unreachable AWS answers quickly instead of hanging. When one of these calls cannot connect or times out, the API answers 503 with a Problem body. The SQS listener keeps the SDK defaults for its long poll.
+
+- `STOREFRONT_AWS_CONNECTION_TIMEOUT` - TCP connect timeout, default `2s`.
+- `STOREFRONT_AWS_API_CALL_ATTEMPT_TIMEOUT` - limit for one attempt, default `2s`.
+- `STOREFRONT_AWS_API_CALL_TIMEOUT` - limit for the whole call including retries, default `5s`.
+- `STOREFRONT_AWS_MAX_ATTEMPTS` - attempts per call including the first, default `2`.
+
+Token signing keys (JWKS) are fetched with the same connection timeout and the attempt timeout as the read timeout, and cached for about 5 minutes. If the keys cannot be fetched, the request answers 503 with the same Problem body; an invalid token still answers 401.
+
 ### Real AI calls
 
 Product naming and placement calls Claude through the Anthropic API with the official Java SDK, `com.anthropic:anthropic-java`. Without the key the service starts, but model calls fail and the product message is retried by SQS:

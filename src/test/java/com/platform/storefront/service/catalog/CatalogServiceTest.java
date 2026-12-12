@@ -129,6 +129,58 @@ class CatalogServiceTest {
     }
 
     @Test
+    void folderProducts_shouldReadNextStoredPage_whenFirstPageFiltersToNothingForCaller() {
+        givenClient();
+        givenTree(new CachedFolder(FOLDER_ID, "Oils", List.of()));
+        var filteredOut = givenCachedPage(Optional.empty(), Optional.of("second"));
+        when(catalogMapper.toPageDto(filteredOut, PRICE_TYPE)).thenReturn(pageDto(List.of(), Optional.of("second")));
+        var item = new ProductItem();
+        var cachedProduct = new CachedProduct(PRODUCT_ID, "Oil", "d", FOLDER_ID, List.of());
+        when(productPageCache.get(FOLDER_ID.toString(), LIMIT, Optional.of("second"))).thenReturn(Optional.empty());
+        when(productRepository.findByFolder(FOLDER_ID.toString(), LIMIT, Optional.of("second")))
+                .thenReturn(new FolderPage(List.of(item), Optional.empty()));
+        when(catalogMapper.toCached(item)).thenReturn(cachedProduct);
+        var secondPage = new CachedPage(List.of(cachedProduct), Optional.empty());
+        var withItems = pageDto(List.of(new ProductDto()), Optional.empty());
+        when(catalogMapper.toPageDto(secondPage, PRICE_TYPE)).thenReturn(withItems);
+
+        var result = catalogService.folderProducts(FOLDER_ID, LIMIT, Optional.empty());
+
+        assertThat(result).isSameAs(withItems);
+        verify(productPageCache).put(FOLDER_ID.toString(), LIMIT, Optional.of("second"), secondPage);
+    }
+
+    @Test
+    void folderProducts_shouldReturnEmptyLastPage_whenEveryStoredPageFiltersToNothing() {
+        givenClient();
+        givenTree(new CachedFolder(FOLDER_ID, "Oils", List.of()));
+        var first = givenCachedPage(Optional.empty(), Optional.of("second"));
+        var last = givenCachedPage(Optional.of("second"), Optional.empty());
+        when(catalogMapper.toPageDto(first, PRICE_TYPE)).thenReturn(pageDto(List.of(), Optional.of("second")));
+        var emptyLast = pageDto(List.of(), Optional.empty());
+        when(catalogMapper.toPageDto(last, PRICE_TYPE)).thenReturn(emptyLast);
+
+        var result = catalogService.folderProducts(FOLDER_ID, LIMIT, Optional.empty());
+
+        assertThat(result).isSameAs(emptyLast);
+        verify(productRepository, never()).findByFolder(any(), anyInt(), any());
+    }
+
+    @Test
+    void folderProducts_shouldStopAtFirstPage_whenItHasItemsAndCursor() {
+        givenClient();
+        givenTree(new CachedFolder(FOLDER_ID, "Oils", List.of()));
+        var first = givenCachedPage(Optional.empty(), Optional.of("second"));
+        var withItems = pageDto(List.of(new ProductDto()), Optional.of("second"));
+        when(catalogMapper.toPageDto(first, PRICE_TYPE)).thenReturn(withItems);
+
+        var result = catalogService.folderProducts(FOLDER_ID, LIMIT, Optional.empty());
+
+        assertThat(result).isSameAs(withItems);
+        verify(productPageCache, never()).get(FOLDER_ID.toString(), LIMIT, Optional.of("second"));
+    }
+
+    @Test
     void product_shouldReturnDtoForClientPriceType_whenProductHasPrice() {
         givenClient();
         var item = new ProductItem();
@@ -181,5 +233,18 @@ class CatalogServiceTest {
 
     private void givenTree(CachedFolder... folders) {
         when(folderTreeCache.getOrLoad(any())).thenReturn(List.of(folders));
+    }
+
+    private CachedPage givenCachedPage(Optional<String> cursor, Optional<String> nextCursor) {
+        var product = new CachedProduct(UUID.randomUUID(), "Oil", "d", FOLDER_ID, List.of());
+        var page = new CachedPage(List.of(product), nextCursor);
+        when(productPageCache.get(FOLDER_ID.toString(), LIMIT, cursor)).thenReturn(Optional.of(page));
+        return page;
+    }
+
+    private static ProductPageDto pageDto(List<ProductDto> items, Optional<String> nextCursor) {
+        var dto = new ProductPageDto(items);
+        nextCursor.ifPresent(dto::setNextCursor);
+        return dto;
     }
 }

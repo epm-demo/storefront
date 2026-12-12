@@ -14,8 +14,8 @@ public class InvalidRequestException extends CodedException {
         return new InvalidRequestException("error.bad-request.unknown-unit", productId, unitId);
     }
 
-    public static InvalidRequestException productNotAvailable(String productId) {
-        return new InvalidRequestException("error.bad-request.product-not-available", productId);
+    public static InvalidRequestException productNotListed(String productId) {
+        return new InvalidRequestException("error.bad-request.product-not-listed", productId);
     }
 
     public static InvalidRequestException unitPriceTooLarge(String productId, String unitId) {

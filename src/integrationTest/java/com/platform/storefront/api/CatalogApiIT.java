@@ -27,6 +27,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import tools.jackson.databind.JsonNode;
 
@@ -126,6 +127,32 @@ class CatalogApiIT extends IntegrationTest {
     }
 
     @Test
+    void listFolderProducts_shouldReturnLaterProducts_whenFirstStoredPageFiltersToNothing() {
+        saveUnsellableProduct("Apricot oil");
+        saveUnsellableProduct("Banana oil");
+        saveProduct("Cherry oil");
+
+        var page = body(listProducts(1, Optional.empty()));
+
+        assertThat(names(page)).containsExactly("Cherry oil");
+        assertThat(page.has("nextCursor")).isFalse();
+    }
+
+    @Test
+    void listFolderProducts_shouldReturnLaterProductsFromCache_whenFirstStoredPageFiltersToNothing() {
+        saveUnsellableProduct("Apricot oil");
+        var bananaId = saveProduct("Banana oil");
+        saveProduct("Cherry oil");
+        listProducts(1, Optional.empty());
+        renameInDynamoDbOnly(bananaId, "Blueberry oil");
+
+        var cachedPage = body(listProducts(1, Optional.empty()));
+
+        assertThat(names(cachedPage)).containsExactly("Banana oil");
+        assertThat(cachedPage.get("nextCursor").asString()).isNotBlank();
+    }
+
+    @Test
     void listFolderProducts_shouldOmitNextCursor_whenPageIsLast() {
         saveProduct("Apricot oil");
 
@@ -210,6 +237,20 @@ class CatalogApiIT extends IntegrationTest {
     }
 
     @Test
+    void getProduct_shouldAnswer404Problem_whenProductHasCallerPriceButNoDefaultPrice() {
+        var productId = UUID.randomUUID().toString();
+        productRepository.createIfAbsent(product(productId, OILS_ID, "Olive oil",
+                List.of(unit(BASE_UNIT_ID, "bottle", "1", true)),
+                List.of(new PriceItem(WHOLESALE_PRICE_TYPE_ID, "790.00", false))));
+
+        var result = get(asClient(wholesaleClient), "/products/{productId}", productId);
+
+        assertThat(result).hasStatus(HttpStatus.NOT_FOUND);
+        assertThat(result.getResponse().getContentType()).isEqualTo(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+        assertThat(body(result).get("detail").asString()).isEqualTo("Product " + productId + " was not found.");
+    }
+
+    @Test
     void getProduct_shouldAnswer404_whenProductUnknown() {
         var result = get(asClient(wholesaleClient), "/products/{productId}", UUID.randomUUID());
 
@@ -236,6 +277,20 @@ class CatalogApiIT extends IntegrationTest {
                 List.of(new PriceItem(DEFAULT_PRICE_TYPE_ID, "850.00", true),
                         new PriceItem(WHOLESALE_PRICE_TYPE_ID, "790.00", false))));
         return productId;
+    }
+
+    private void renameInDynamoDbOnly(String productId, String name) {
+        var stored = productRepository.find(productId).orElseThrow();
+        productRepository.replaceIfVersion(stored.toBuilder()
+                .storefrontName(name)
+                .version(stored.getVersion() + 1)
+                .build(), stored.getVersion());
+    }
+
+    private void saveUnsellableProduct(String name) {
+        productRepository.createIfAbsent(product(UUID.randomUUID().toString(), OILS_ID, name,
+                List.of(unit(BOX_UNIT_ID, "box", "1000000000", false)),
+                List.of(new PriceItem(DEFAULT_PRICE_TYPE_ID, "850.00", true))));
     }
 
     private static UnitItem unit(String unitId, String name, String coefficient, boolean isBase) {

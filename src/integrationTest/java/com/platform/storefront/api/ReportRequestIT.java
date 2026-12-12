@@ -13,8 +13,11 @@ import com.platform.storefront.support.MessageBus;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 class ReportRequestIT extends IntegrationTest {
@@ -89,6 +92,25 @@ class ReportRequestIT extends IntegrationTest {
         assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
         assertThat(body(result).get("detail").asString())
                 .isEqualTo("The request body is malformed or contains an invalid value.");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"2026-11-01T10:00:00", "2026-11-01T10:00:00Z"})
+    void requestReport_shouldAnswer400Problem_whenFromIsDateTime(String dateTime) {
+        var result = requestReport(dateTime, TO);
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(result.getResponse().getContentType()).isEqualTo(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+        assertThat(body(result).get("detail").asString())
+                .isEqualTo("The request body is malformed or contains an invalid value.");
+        assertThat(tables.items(DynamoDbTables.OUTBOX)).isEmpty();
+    }
+
+    @Test
+    void requestReport_shouldAnswer400_whenToIsDateTime() {
+        var result = requestReport(FROM, "2026-11-30T00:00:00");
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
     }
 
     private MvcTestResult requestReport(String from, String to) {

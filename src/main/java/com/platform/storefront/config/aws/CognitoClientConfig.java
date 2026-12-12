@@ -9,7 +9,8 @@ import software.amazon.awssdk.services.cognitoidentityprovider.CognitoIdentityPr
 public class CognitoClientConfig {
 
     @Bean
-    public CognitoIdentityProviderClient cognitoIdentityProviderClient(AwsClientBuilderConfigurer configurer) {
-        return configurer.configure(CognitoIdentityProviderClient.builder()).build();
+    public CognitoIdentityProviderClient cognitoIdentityProviderClient(AwsClientBuilderConfigurer configurer,
+            AwsClientTimeouts timeouts) {
+        return timeouts.applyTo(configurer.configure(CognitoIdentityProviderClient.builder())).build();
     }
 }

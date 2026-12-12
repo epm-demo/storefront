@@ -18,10 +18,12 @@ import com.platform.storefront.repositories.ProductRepository;
 import com.platform.storefront.service.catalog.PlacementRequest;
 import com.platform.storefront.support.DynamoDbTables;
 import com.platform.storefront.support.IntegrationTest;
+import com.platform.storefront.support.MessageBus;
 import com.platform.storefront.support.SupplierEvents.ProductChange;
 import io.github.resilience4j.bulkhead.Bulkhead;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.retry.Retry;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -50,6 +52,7 @@ class SlowAiConsumerIT extends IntegrationTest {
 
     private static final int SLOTS = 2;
     private static final int PRODUCT_EVENTS = 4;
+    private static final Duration HOLD_PROOF_VISIBILITY = Duration.ofSeconds(6);
     private static final String EMAIL = "slow.ai.store@example.com";
     private static final String ANSWER = "{\"storefrontName\":\"Held product\",\"description\":\"Held description.\","
             + "\"parentDirectoryId\":\"0\",\"newFolderPath\":\"Folder %d\"}";
@@ -88,6 +91,16 @@ class SlowAiConsumerIT extends IntegrationTest {
     private final AtomicInteger modelEntries = new AtomicInteger();
     private final AtomicInteger insideModel = new AtomicInteger();
     private final AtomicInteger maxInsideModel = new AtomicInteger();
+
+    @BeforeEach
+    void keepHeldMessagesInvisibleUntilRelease() {
+        bus.setVisibilityTimeout(MessageBus.STOREFRONT_QUEUE, HOLD_PROOF_VISIBILITY);
+    }
+
+    @AfterEach
+    void restoreQueueVisibility() {
+        bus.resetVisibilityTimeout(MessageBus.STOREFRONT_QUEUE);
+    }
 
     @BeforeEach
     void routeAdvisorThroughRealResilience() {

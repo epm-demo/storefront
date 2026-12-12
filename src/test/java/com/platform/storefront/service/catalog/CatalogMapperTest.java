@@ -122,6 +122,14 @@ class CatalogMapperTest {
     }
 
     @Test
+    void toDto_shouldReturnEmpty_whenProductHasClientPriceButNoDefaultPrice() {
+        var product = productItem();
+        product.setPrices(List.of(new PriceItem(WHOLESALE, "80.00", false)));
+
+        assertThat(mapper.toDto(mapper.toCached(product), WHOLESALE)).isEmpty();
+    }
+
+    @Test
     void toDto_shouldReturnEmpty_whenClientUnitPriceExceedsMoneyLimit() {
         var product = productItem();
         product.setPrices(List.of(new PriceItem(RETAIL, "900000000.00", true)));

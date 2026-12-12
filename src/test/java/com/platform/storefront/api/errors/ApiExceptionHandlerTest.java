@@ -1,9 +1,11 @@
 package com.platform.storefront.api.errors;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.nimbusds.jose.RemoteKeySourceException;
 import com.platform.storefront.service.exceptions.InvalidCursorException;
 import com.platform.storefront.service.exceptions.InvalidRequestException;
 import com.platform.storefront.service.exceptions.ResourceNotFoundException;
@@ -15,11 +17,18 @@ import jakarta.validation.Validation;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Positive;
+import java.io.IOException;
+import java.net.ConnectException;
+import java.net.SocketTimeoutException;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.util.Set;
 import java.util.Spliterators;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.context.support.ResourceBundleMessageSource;
 import org.springframework.core.MethodParameter;
 import org.springframework.http.HttpStatus;
@@ -29,6 +38,10 @@ import org.springframework.mock.http.MockHttpInputMessage;
 import org.springframework.validation.BeanPropertyBindingResult;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import software.amazon.awssdk.core.exception.ApiCallAttemptTimeoutException;
+import software.amazon.awssdk.core.exception.ApiCallTimeoutException;
+import software.amazon.awssdk.core.exception.SdkClientException;
+import software.amazon.awssdk.thirdparty.jackson.core.JsonParseException;
 
 class ApiExceptionHandlerTest {
 
@@ -153,6 +166,62 @@ class ApiExceptionHandlerTest {
 
         assertProblem(problem, HttpStatus.BAD_REQUEST,
                 "The unit price of product product-1, unit unit-2 exceeds the supported limit.");
+    }
+
+    @Test
+    void handleInvalidRequest_shouldReturnBundleMessage_whenProductNotListed() {
+        var problem = handler.handleInvalidRequest(InvalidRequestException.productNotListed("product-1"));
+
+        assertProblem(problem, HttpStatus.BAD_REQUEST,
+                "Product product-1 is not listed in the catalog and cannot be ordered.");
+    }
+
+    @ParameterizedTest
+    @MethodSource("awsNetworkOrTimeoutFailures")
+    void handleAwsClientFailure_shouldReturnServiceUnavailableWithoutCause_whenNetworkFailsOrTimesOut(
+            SdkClientException failure) {
+        var problem = handler.handleAwsClientFailure(failure);
+
+        assertProblem(problem, HttpStatus.SERVICE_UNAVAILABLE,
+                "A service the storefront depends on is unavailable. Try again later.");
+    }
+
+    @ParameterizedTest
+    @MethodSource("awsClientMisconfigurations")
+    void handleAwsClientFailure_shouldRethrowForGeneric500_whenFailureIsNotNetworkOrTimeout(
+            SdkClientException failure) {
+        assertThatThrownBy(() -> handler.handleAwsClientFailure(failure)).isSameAs(failure);
+    }
+
+    @Test
+    void handleTokenKeysUnreachable_shouldReturnServiceUnavailable_whenJwkSetFetchFails() {
+        var failure = new RemoteKeySourceException("Couldn't retrieve JWK set", new IOException("Read timed out"));
+
+        var problem = handler.handleTokenKeysUnreachable(failure);
+
+        assertProblem(problem, HttpStatus.SERVICE_UNAVAILABLE,
+                "A service the storefront depends on is unavailable. Try again later.");
+    }
+
+    private static Stream<SdkClientException> awsNetworkOrTimeoutFailures() {
+        return Stream.of(
+                clientFailure("Unable to execute HTTP request", new ConnectException("Connection refused")),
+                clientFailure("Unable to execute HTTP request", new UnknownHostException("dynamodb.invalid")),
+                clientFailure("Unable to execute HTTP request",
+                        new IllegalStateException(new SocketTimeoutException("Read timed out"))),
+                ApiCallTimeoutException.create(5000),
+                ApiCallAttemptTimeoutException.create(2000));
+    }
+
+    private static Stream<SdkClientException> awsClientMisconfigurations() {
+        return Stream.of(
+                SdkClientException.create("Unable to load credentials from any of the providers"),
+                SdkClientException.create("Unable to load region from any of the providers"),
+                clientFailure("Unable to unmarshall response", new JsonParseException(null, "Unexpected character")));
+    }
+
+    private static SdkClientException clientFailure(String message, Throwable cause) {
+        return SdkClientException.builder().message(message).cause(cause).build();
     }
 
     private static ConstraintViolationException violationsFor(int limit, int offset) throws Exception {
