@@ -25,6 +25,10 @@ public class PriceSelector {
         return basePrice.multiply(coefficient).setScale(MONEY_SCALE, RoundingMode.HALF_UP);
     }
 
+    public BigDecimal lineTotal(BigDecimal unitPrice, BigDecimal quantity) {
+        return unitPrice.multiply(quantity).setScale(MONEY_SCALE, RoundingMode.HALF_UP);
+    }
+
     public boolean fitsMoneyLimit(BigDecimal unitPrice) {
         return unitPrice.abs().compareTo(MONEY_LIMIT) < 0;
     }

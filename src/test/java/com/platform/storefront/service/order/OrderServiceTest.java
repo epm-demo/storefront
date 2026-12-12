@@ -1,16 +1,20 @@
 package com.platform.storefront.service.order;
 
+import static com.platform.storefront.fixture.ItemFixtures.client;
+import static com.platform.storefront.fixture.ItemFixtures.outbox;
+import static com.platform.storefront.fixture.ItemFixtures.productBuilder;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.platform.storefront.domain.client.ClientItem;
 import com.platform.storefront.domain.order.OrderItem;
+import com.platform.storefront.domain.order.OrderLineItem;
 import com.platform.storefront.domain.order.OrderStatus;
 import com.platform.storefront.domain.outbox.OutboxItem;
 import com.platform.storefront.domain.product.PriceItem;
@@ -69,10 +73,7 @@ class OrderServiceTest {
     void setUp() {
         orderService = new OrderService(callerResolver, productRepository, orderRepository, new PriceSelector(),
                 outboxWriter, Clock.fixed(NOW, ZoneOffset.UTC));
-        var client = new ClientItem();
-        client.setClientId(CLIENT_ID);
-        client.setPriceTypeId(PRICE_TYPE);
-        when(callerResolver.currentClient()).thenReturn(client);
+        when(callerResolver.currentClient()).thenReturn(client(CLIENT_ID, PRICE_TYPE));
     }
 
     @Test
@@ -93,6 +94,95 @@ class OrderServiceTest {
     }
 
     @Test
+    void placeOrder_shouldSnapshotStorefrontName_whenLinesValid() {
+        givenProduct(product());
+        givenEnvelope();
+
+        orderService.placeOrder(request(line("1")));
+
+        assertThat(savedOrder().getLines()).extracting(OrderLineItem::getProductName).containsExactly("Sunflower oil");
+    }
+
+    @Test
+    void placeOrder_shouldKeepSnapshotName_whenProductRenamedAfterPlacement() {
+        var product = product();
+        givenProduct(product);
+        givenEnvelope();
+        orderService.placeOrder(request(line("1")));
+        var order = savedOrder();
+
+        product.setStorefrontName("Renamed oil");
+
+        assertThat(order.getLines().get(0).getProductName()).isEqualTo("Sunflower oil");
+    }
+
+    @Test
+    void placeOrder_shouldMultiplyStoredUnitPriceByQuantity_whenCoefficientAboveOne() {
+        givenProduct(product());
+        givenEnvelope();
+
+        orderService.placeOrder(request(line("3")));
+
+        var order = savedOrder();
+        assertThat(order.getLines().get(0).getLineTotal()).isEqualTo("2880.00");
+        assertThat(order.getTotal()).isEqualTo("2880.00");
+    }
+
+    @Test
+    void placeOrder_shouldRoundLineTotalHalfUp_whenQuantityGivesHalfCent() {
+        var product = product();
+        product.setUnits(List.of(new UnitItem(BOX_UNIT_ID.toString(), "Box", "1", false)));
+        product.setPrices(List.of(new PriceItem(PRICE_TYPE, "0.05", false)));
+        givenProduct(product);
+        givenEnvelope();
+
+        orderService.placeOrder(request(line("0.5")));
+
+        var order = savedOrder();
+        assertThat(order.getLines().get(0).getLineTotal()).isEqualTo("0.03");
+        assertThat(order.getTotal()).isEqualTo("0.03");
+    }
+
+    @Test
+    void placeOrder_shouldSumLineTotals_whenSeveralLinesGiven() {
+        givenProduct(product());
+        givenEnvelope();
+
+        orderService.placeOrder(request(line("1"), line("2.5"), line("0.125")));
+
+        var order = savedOrder();
+        assertThat(order.getLines()).extracting(OrderLineItem::getLineTotal)
+                .containsExactly("960.00", "2400.00",
+                        "120.00");
+        assertThat(order.getTotal()).isEqualTo("3480.00");
+    }
+
+    @Test
+    void placeOrder_shouldThrowInvalidRequest_whenLineTotalExceedsMoneyLimit() {
+        givenProduct(product());
+
+        assertThatThrownBy(() -> orderService.placeOrder(request(line("999999999"))))
+                .isInstanceOf(InvalidRequestException.class)
+                .extracting("code")
+                .isEqualTo("error.bad-request.line-total-too-large");
+        verify(orderRepository, never()).saveWithOutbox(any(), any());
+    }
+
+    @Test
+    void placeOrder_shouldThrowInvalidRequest_whenOrderTotalExceedsMoneyLimit() {
+        var product = product();
+        product.setPrices(List.of(new PriceItem(PRICE_TYPE, "700000000.00", false)));
+        product.setUnits(List.of(new UnitItem(BOX_UNIT_ID.toString(), "Box", "1", false)));
+        givenProduct(product);
+
+        assertThatThrownBy(() -> orderService.placeOrder(request(line("9"), line("9"))))
+                .isInstanceOf(InvalidRequestException.class)
+                .extracting("code")
+                .isEqualTo("error.bad-request.order-total-too-large");
+        verify(orderRepository, never()).saveWithOutbox(any(), any());
+    }
+
+    @Test
     void placeOrder_shouldSaveOrderAndOrderPlacedTogether_whenLinesValid() {
         givenProduct(product());
         var outboxItem = givenEnvelope();
@@ -107,7 +197,7 @@ class OrderServiceTest {
         var payload = ArgumentCaptor.forClass(Object.class);
         var inOrder = inOrder(outboxWriter, orderRepository);
         inOrder.verify(outboxWriter)
-                .envelope(org.mockito.ArgumentMatchers.eq(OrderPlacedPayload.EVENT_TYPE),
+                .envelope(eq(OrderPlacedPayload.EVENT_TYPE),
                         payload.capture());
         inOrder.verify(orderRepository).saveWithOutbox(order, outboxItem);
         var placed = (OrderPlacedPayload) payload.getValue();
@@ -262,7 +352,7 @@ class OrderServiceTest {
     }
 
     private OutboxItem givenEnvelope() {
-        var item = new OutboxItem("out-1", OrderPlacedPayload.EVENT_TYPE, "{}", NOW);
+        var item = outbox("out-1", OrderPlacedPayload.EVENT_TYPE);
         when(outboxWriter.envelope(anyString(), any())).thenReturn(item);
         return item;
     }
@@ -272,8 +362,8 @@ class OrderServiceTest {
     }
 
     private static ProductItem product() {
-        return ProductItem.builder()
-                .productId(PRODUCT_ID.toString())
+        return productBuilder(PRODUCT_ID)
+                .storefrontName("Sunflower oil")
                 .units(List.of(new UnitItem(BOX_UNIT_ID.toString(), "Box", "12", false)))
                 .prices(List.of(new PriceItem("retail", "100.00", true), new PriceItem(PRICE_TYPE, "80.00", false)))
                 .build();

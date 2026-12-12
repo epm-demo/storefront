@@ -347,11 +347,13 @@ components:
       enum: [PENDING, ACCEPTED, REJECTED]
     OrderLine:
       type: object
-      required: [productId, unitName, coefficient, quantity, unitPrice]
+      required: [productId, productName, unitName, coefficient, quantity, unitPrice, lineTotal]
       properties:
         productId:
           type: string
           format: uuid
+        productName:
+          type: string
         unitName:
           type: string
         coefficient:
@@ -360,9 +362,11 @@ components:
           $ref: '#/components/schemas/Quantity'
         unitPrice:
           $ref: '#/components/schemas/Money'
+        lineTotal:
+          $ref: '#/components/schemas/Money'
     Order:
       type: object
-      required: [id, status, createdAt, lines]
+      required: [id, status, createdAt, lines, total]
       properties:
         id:
           type: string
@@ -378,6 +382,8 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/OrderLine'
+        total:
+          $ref: '#/components/schemas/Money'
     OrderPage:
       type: object
       required: [items]

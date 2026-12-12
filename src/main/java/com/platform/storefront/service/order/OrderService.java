@@ -52,6 +52,7 @@ public class OrderService {
                 .status(OrderStatus.PENDING.name())
                 .createdAt(clock.instant())
                 .lines(lines)
+                .total(orderTotal(lines))
                 .build();
         var event = outboxWriter.envelope(OrderPlacedPayload.EVENT_TYPE, toPayload(order));
         orderRepository.saveWithOutbox(order, event);
@@ -85,8 +86,23 @@ public class OrderService {
         if (!priceSelector.fitsMoneyLimit(unitPrice)) {
             throw InvalidRequestException.unitPriceTooLarge(productId, unit.getUnitId());
         }
-        return new OrderLineItem(productId, unit.getName(), unit.getCoefficient(), line.getQuantity(),
-                unitPrice.toPlainString());
+        var lineTotal = priceSelector.lineTotal(unitPrice, new BigDecimal(line.getQuantity()));
+        if (!priceSelector.fitsMoneyLimit(lineTotal)) {
+            throw InvalidRequestException.lineTotalTooLarge(productId, unit.getUnitId());
+        }
+        return new OrderLineItem(productId, product.getStorefrontName(), unit.getName(), unit.getCoefficient(),
+                line.getQuantity(), unitPrice.toPlainString(), lineTotal.toPlainString());
+    }
+
+    private String orderTotal(List<OrderLineItem> lines) {
+        var total = lines.stream()
+                .map(line -> new BigDecimal(line.getLineTotal()))
+                .reduce(BigDecimal.ZERO,
+                        BigDecimal::add);
+        if (!priceSelector.fitsMoneyLimit(total)) {
+            throw InvalidRequestException.orderTotalTooLarge();
+        }
+        return total.toPlainString();
     }
 
     private static UnitItem findUnit(ProductItem product, String unitId) {

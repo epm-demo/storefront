@@ -22,6 +22,14 @@ public class InvalidRequestException extends CodedException {
         return new InvalidRequestException("error.bad-request.unit-price-too-large", productId, unitId);
     }
 
+    public static InvalidRequestException lineTotalTooLarge(String productId, String unitId) {
+        return new InvalidRequestException("error.bad-request.line-total-too-large", productId, unitId);
+    }
+
+    public static InvalidRequestException orderTotalTooLarge() {
+        return new InvalidRequestException("error.bad-request.order-total-too-large");
+    }
+
     public static InvalidRequestException invalidReportPeriod(String from, String to) {
         return new InvalidRequestException("error.bad-request.report-period", from, to);
     }

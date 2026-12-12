@@ -12,8 +12,10 @@ import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbBean;
 public class OrderLineItem {
 
     private String productId;
+    private String productName;
     private String unitName;
     private String coefficient;
     private String quantity;
     private String unitPrice;
+    private String lineTotal;
 }

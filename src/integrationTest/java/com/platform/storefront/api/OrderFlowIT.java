@@ -23,6 +23,7 @@ import com.platform.storefront.domain.folder.Folders;
 import com.platform.storefront.domain.order.OrderItem;
 import com.platform.storefront.domain.order.OrderStatus;
 import com.platform.storefront.domain.product.PriceItem;
+import com.platform.storefront.domain.product.ProductItem;
 import com.platform.storefront.domain.product.UnitItem;
 import com.platform.storefront.event.outbox.OutboxPublishScheduler;
 import com.platform.storefront.repositories.ClientRepository;
@@ -42,6 +43,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
+import software.amazon.awssdk.services.dynamodb.model.UpdateItemRequest;
 import tools.jackson.databind.JsonNode;
 
 class OrderFlowIT extends IntegrationTest {
@@ -248,12 +251,41 @@ class OrderFlowIT extends IntegrationTest {
         var order = body(result);
         assertThat(List.of(order.get("id").asString(), order.get("status").asString()))
                 .containsExactly(orderId, OrderStatus.PENDING.name());
-        assertThat(order.get("lines")).isEqualTo(jsonMapper.valueToTree(List.of(Map.of(
-                "productId", productId,
-                "unitName", "box",
-                "coefficient", "12",
-                "quantity", "2",
-                "unitPrice", "9483.00"))));
+        assertThat(order.get("lines")).isEqualTo(jsonMapper.valueToTree(List.of(orderLine("Sunflower oil"))));
+    }
+
+    @Test
+    void getOrder_shouldReturnProductNameLineTotalAndTotal_whenOrderPlaced() {
+        var orderId = placeOrderId();
+
+        var order = body(get(asClient(client), ORDER_URI, orderId));
+
+        assertThat(order.get("total").asString()).isEqualTo("18966.00");
+        assertThat(order.get("lines")).isEqualTo(jsonMapper.valueToTree(List.of(orderLine("Sunflower oil"))));
+    }
+
+    @Test
+    void listOrders_shouldReturnProductNameLineTotalAndTotal_whenOrderPlaced() {
+        placeOrderId();
+
+        var order = body(listOrders(10, Optional.empty())).get("items").get(0);
+
+        assertThat(order.get("total").asString()).isEqualTo("18966.00");
+        assertThat(order.get("lines")).isEqualTo(jsonMapper.valueToTree(List.of(orderLine("Sunflower oil"))));
+    }
+
+    @Test
+    void getOrder_shouldKeepOldProductName_whenProductRenamedAfterPlacement() {
+        var orderId = placeOrderId();
+
+        renameProduct("Renamed oil");
+
+        var single = body(get(asClient(client), ORDER_URI, orderId));
+        var listed = body(listOrders(10, Optional.empty())).get("items").get(0);
+        assertThat(List.of(single.get("lines").get(0).get("productName").asString(),
+                listed.get("lines").get(0).get("productName").asString()))
+                .containsExactly("Sunflower oil", "Sunflower oil");
+        assertThat(productRepository.find(productId)).map(ProductItem::getStorefrontName).contains("Renamed oil");
     }
 
     @Test
@@ -263,6 +295,27 @@ class OrderFlowIT extends IntegrationTest {
         var order = body(get(asClient(client), ORDER_URI, orderId));
 
         assertThat(order.propertyNames()).doesNotContain("rejectReason");
+    }
+
+    private void renameProduct(String newName) {
+        tables.client()
+                .updateItem(UpdateItemRequest.builder()
+                        .tableName(DynamoDbTables.PRODUCTS)
+                        .key(Map.of("productId", AttributeValue.fromS(productId)))
+                        .updateExpression("SET storefrontName = :name")
+                        .expressionAttributeValues(Map.of(":name", AttributeValue.fromS(newName)))
+                        .build());
+    }
+
+    private Map<String, String> orderLine(String productName) {
+        return Map.of(
+                "productId", productId,
+                "productName", productName,
+                "unitName", "box",
+                "coefficient", "12",
+                "quantity", "2",
+                "unitPrice", "9483.00",
+                "lineTotal", "18966.00");
     }
 
     private MvcTestResult placeOrder(String lineProductId, String unitId, String quantity) {

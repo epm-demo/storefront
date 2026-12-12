@@ -24,6 +24,7 @@ public class OrderItem {
     private String rejectReason;
     private Instant createdAt;
     private List<OrderLineItem> lines;
+    private String total;
 
     @DynamoDbPartitionKey
     public String getClientId() {

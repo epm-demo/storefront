@@ -70,7 +70,9 @@ public final class ItemFixtures {
                 .orderId(orderId)
                 .status(OrderStatus.PENDING.name())
                 .createdAt(Instant.parse("2026-01-15T10:00:00Z"))
-                .lines(List.of(new OrderLineItem(UUID.randomUUID().toString(), "box", "12", "2", "1200.00")))
+                .lines(List.of(new OrderLineItem(UUID.randomUUID().toString(), "Sunflower oil", "box", "12", "2",
+                        "1200.00", "2400.00")))
+                .total("2400.00")
                 .build();
     }
 
