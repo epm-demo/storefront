@@ -1,8 +1,10 @@
 package com.platform.storefront.service.catalog;
 
+import static com.platform.storefront.fixture.ItemFixtures.client;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -12,7 +14,6 @@ import com.platform.storefront.cache.CachedPage;
 import com.platform.storefront.cache.CachedProduct;
 import com.platform.storefront.cache.FolderTreeCache;
 import com.platform.storefront.cache.ProductPageCache;
-import com.platform.storefront.domain.client.ClientItem;
 import com.platform.storefront.domain.product.ProductItem;
 import com.platform.storefront.dto.FolderTreeDto;
 import com.platform.storefront.dto.ProductDto;
@@ -27,9 +28,9 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -59,13 +60,8 @@ class CatalogServiceTest {
     @Mock
     private CatalogMapper catalogMapper;
 
+    @InjectMocks
     private CatalogService catalogService;
-
-    @BeforeEach
-    void setUp() {
-        catalogService = new CatalogService(folderService, folderTreeCache, productPageCache, productRepository,
-                callerResolver, catalogMapper);
-    }
 
     @Test
     void folderTree_shouldMapCachedTree_whenCallerKnown() {
@@ -108,7 +104,7 @@ class CatalogServiceTest {
         var result = catalogService.folderProducts(FOLDER_ID, LIMIT, Optional.empty());
 
         assertThat(result).isSameAs(dto);
-        verify(productRepository, never()).findByFolder(any(), org.mockito.ArgumentMatchers.anyInt(), any());
+        verify(productRepository, never()).findByFolder(any(), anyInt(), any());
     }
 
     @Test
@@ -180,10 +176,7 @@ class CatalogServiceTest {
     }
 
     private void givenClient() {
-        var client = new ClientItem();
-        client.setClientId(UUID.randomUUID().toString());
-        client.setPriceTypeId(PRICE_TYPE);
-        when(callerResolver.currentClient()).thenReturn(client);
+        when(callerResolver.currentClient()).thenReturn(client(UUID.randomUUID().toString(), PRICE_TYPE));
     }
 
     private void givenTree(CachedFolder... folders) {

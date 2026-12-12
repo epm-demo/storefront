@@ -13,12 +13,13 @@ import com.platform.storefront.repositories.ClientRepository;
 import com.platform.storefront.service.payload.ClientChangedPayload;
 import java.util.UUID;
 import java.util.function.Consumer;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
+import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import software.amazon.awssdk.services.cognitoidentityprovider.CognitoIdentityProviderClient;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.AdminCreateUserRequest;
@@ -48,12 +49,11 @@ class ClientRegistrationServiceTest {
     @Mock
     private ClientRepository clientRepository;
 
-    private ClientRegistrationService service;
+    @Spy
+    private CognitoProperties cognitoProperties = new CognitoProperties(USER_POOL_ID);
 
-    @BeforeEach
-    void setUp() {
-        service = new ClientRegistrationService(cognito, new CognitoProperties(USER_POOL_ID), clientRepository);
-    }
+    @InjectMocks
+    private ClientRegistrationService service;
 
     @Test
     void register_shouldStoreClientLinkedToNewLogin_whenLoginCreated() {

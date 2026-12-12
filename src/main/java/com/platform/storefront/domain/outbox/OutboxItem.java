@@ -1,7 +1,6 @@
 package com.platform.storefront.domain.outbox;
 
 import java.time.Instant;
-import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbBean;
@@ -9,17 +8,34 @@ import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbParti
 
 @Data
 @NoArgsConstructor
-@AllArgsConstructor
 @DynamoDbBean
 public class OutboxItem {
+
+    private static final int FAILURE_REASON_MAX_LENGTH = 500;
 
     private String outboxId;
     private String eventType;
     private String envelope;
     private Instant createdAt;
+    private Instant failedAt;
+    private String failureReason;
+
+    public OutboxItem(String outboxId, String eventType, String envelope, Instant createdAt) {
+        this.outboxId = outboxId;
+        this.eventType = eventType;
+        this.envelope = envelope;
+        this.createdAt = createdAt;
+    }
 
     @DynamoDbPartitionKey
     public String getOutboxId() {
         return outboxId;
+    }
+
+    public void markFailed(Instant failedAt, String reason) {
+        this.failedAt = failedAt;
+        failureReason = reason.length() > FAILURE_REASON_MAX_LENGTH
+                ? reason.substring(0, FAILURE_REASON_MAX_LENGTH)
+                : reason;
     }
 }

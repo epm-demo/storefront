@@ -1,6 +1,5 @@
 package com.platform.storefront.config.security;
 
-import com.platform.storefront.config.SecurityProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;

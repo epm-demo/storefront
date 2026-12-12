@@ -1,6 +1,8 @@
 package com.platform.storefront.service.catalog;
 
+import static com.platform.storefront.fixture.ItemFixtures.productBuilder;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.groups.Tuple.tuple;
 
 import com.platform.storefront.cache.CachedFolder;
 import com.platform.storefront.cache.CachedPage;
@@ -16,7 +18,12 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Spy;
+import org.mockito.junit.jupiter.MockitoExtension;
 
+@ExtendWith(MockitoExtension.class)
 class CatalogMapperTest {
 
     private static final UUID PRODUCT_ID = UUID.fromString("5d3c9a1e-7b2f-4e60-8a4d-2f1b6c9e0a73");
@@ -26,7 +33,11 @@ class CatalogMapperTest {
     private static final String RETAIL = "retail";
     private static final String WHOLESALE = "wholesale";
 
-    private final CatalogMapper mapper = new CatalogMapper(new PriceSelector());
+    @Spy
+    private PriceSelector priceSelector = new PriceSelector();
+
+    @InjectMocks
+    private CatalogMapper mapper;
 
     @Test
     void toTreeDto_shouldMapNestedFolders_whenTreeHasChildren() {
@@ -39,7 +50,7 @@ class CatalogMapperTest {
         assertThat(dto.getFolders().get(0).getName()).isEqualTo("Grocery");
         assertThat(dto.getFolders().get(0).getChildren()).extracting("id", "name")
                 .containsExactly(
-                        org.assertj.core.groups.Tuple.tuple(FOLDER_ID, "Oils"));
+                        tuple(FOLDER_ID, "Oils"));
     }
 
     @Test
@@ -75,8 +86,8 @@ class CatalogMapperTest {
         assertThat(dto.get().getUnits())
                 .extracting(ProductUnitDto::getUnitId, ProductUnitDto::getUnitPrice)
                 .containsExactly(
-                        org.assertj.core.groups.Tuple.tuple(BASE_UNIT_ID, "80.00"),
-                        org.assertj.core.groups.Tuple.tuple(BOX_UNIT_ID, "960.00"));
+                        tuple(BASE_UNIT_ID, "80.00"),
+                        tuple(BOX_UNIT_ID, "960.00"));
     }
 
     @Test
@@ -144,8 +155,7 @@ class CatalogMapperTest {
     }
 
     private static ProductItem productItem() {
-        return ProductItem.builder()
-                .productId(PRODUCT_ID.toString())
+        return productBuilder(PRODUCT_ID)
                 .storefrontName("Sunflower oil")
                 .description("Refined")
                 .folderId(FOLDER_ID.toString())

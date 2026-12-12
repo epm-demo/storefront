@@ -1,5 +1,6 @@
 package com.platform.storefront.service.catalog;
 
+import static com.platform.storefront.fixture.ItemFixtures.browsableProduct;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.platform.storefront.domain.product.PriceItem;
@@ -68,15 +69,7 @@ class ProductItemsTest {
     }
 
     private static ProductItem stored() {
-        return ProductItem.builder()
-                .productId(PRODUCT_ID.toString())
-                .storefrontName(STOREFRONT_NAME)
-                .description("Kept description.")
-                .folderId(FOLDER_ID)
-                .version(4L)
-                .browseFolderId(FOLDER_ID)
-                .browseName(STOREFRONT_NAME)
-                .build();
+        return browsableProduct(PRODUCT_ID, STOREFRONT_NAME, "Kept description.", FOLDER_ID, 4L);
     }
 
     private static ProductChangedPayload change(long version, boolean isDefaultPrice) {

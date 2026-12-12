@@ -1,4 +1,4 @@
-package com.platform.storefront.config;
+package com.platform.storefront.config.messaging;
 
 import jakarta.validation.constraints.NotBlank;
 import org.springframework.boot.context.properties.ConfigurationProperties;

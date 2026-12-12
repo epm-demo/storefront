@@ -1,5 +1,6 @@
 package com.platform.storefront.service.catalog;
 
+import static com.platform.storefront.fixture.ItemFixtures.browsableProduct;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -28,12 +29,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.redis.RedisConnectionFailureException;
@@ -73,13 +74,8 @@ class ProductCatalogServiceTest {
     @Mock
     private FolderTreeCache folderTreeCache;
 
+    @InjectMocks
     private ProductCatalogService service;
-
-    @BeforeEach
-    void setUp() {
-        service = new ProductCatalogService(productRepository, folderService, placementAdvisor, productPageCache,
-                folderTreeCache);
-    }
 
     @Test
     void apply_shouldCallAdvisorOnce_whenProductIsNew() {
@@ -405,17 +401,10 @@ class ProductCatalogServiceTest {
     }
 
     private static ProductItem storedProduct(long version) {
-        return ProductItem.builder()
-                .productId(PRODUCT_ID.toString())
+        return browsableProduct(PRODUCT_ID, KEPT_NAME, KEPT_DESCRIPTION, OILS_ID, version).toBuilder()
                 .originalName("SUNFLOWER OIL 1L")
-                .storefrontName(KEPT_NAME)
-                .description(KEPT_DESCRIPTION)
-                .folderId(OILS_ID)
                 .units(List.of(new UnitItem(BASE_UNIT_ID.toString(), "piece", "1", true)))
                 .prices(List.of(new PriceItem(DEFAULT_PRICE_TYPE_ID.toString(), "790.00", true)))
-                .version(version)
-                .browseFolderId(OILS_ID)
-                .browseName(KEPT_NAME)
                 .build();
     }
 

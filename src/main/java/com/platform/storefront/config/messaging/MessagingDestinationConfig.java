@@ -1,6 +1,5 @@
 package com.platform.storefront.config.messaging;
 
-import com.platform.storefront.config.AwsProperties;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

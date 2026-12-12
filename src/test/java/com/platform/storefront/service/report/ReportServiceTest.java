@@ -1,13 +1,15 @@
 package com.platform.storefront.service.report;
 
+import static com.platform.storefront.fixture.ItemFixtures.client;
+import static com.platform.storefront.fixture.ItemFixtures.outbox;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.platform.storefront.domain.client.ClientItem;
 import com.platform.storefront.domain.outbox.OutboxItem;
 import com.platform.storefront.dto.ReportRequestDto;
 import com.platform.storefront.repositories.OutboxRepository;
@@ -16,7 +18,6 @@ import com.platform.storefront.service.exceptions.InvalidRequestException;
 import com.platform.storefront.service.exceptions.UnknownCallerException;
 import com.platform.storefront.service.outbox.OutboxWriter;
 import com.platform.storefront.service.payload.ReportRequestedPayload;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -48,9 +49,9 @@ class ReportServiceTest {
     @Test
     void request_shouldSaveReportRequestedWithPayloadFields_whenPeriodValid() {
         givenClient();
-        var item = new OutboxItem("out-1", ReportRequestedPayload.EVENT_TYPE, "{}", Instant.EPOCH);
+        var item = outbox("out-1", ReportRequestedPayload.EVENT_TYPE);
         var payload = ArgumentCaptor.forClass(Object.class);
-        when(outboxWriter.envelope(org.mockito.ArgumentMatchers.eq(ReportRequestedPayload.EVENT_TYPE),
+        when(outboxWriter.envelope(eq(ReportRequestedPayload.EVENT_TYPE),
                 payload.capture())).thenReturn(item);
 
         var requestId = reportService.request(report(FROM, TO));
@@ -88,9 +89,7 @@ class ReportServiceTest {
     }
 
     private void givenClient() {
-        var client = new ClientItem();
-        client.setClientId(CLIENT_ID);
-        when(callerResolver.currentClient()).thenReturn(client);
+        when(callerResolver.currentClient()).thenReturn(client(CLIENT_ID));
     }
 
     private static ReportRequestDto report(LocalDate from, LocalDate to) {

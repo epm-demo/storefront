@@ -29,7 +29,7 @@ class OutboxPublishSchedulerTest {
     }
 
     @Test
-    void publishPendingEvents_shouldKeepPublishingUntilBatchNotFull_whenBacklogExists() {
+    void publishPendingEvents_shouldPublishNextBatch_whileBatchesAreFull() {
         when(publisher.publishNextBatch()).thenReturn(true, true, false);
 
         scheduler.publishPendingEvents();
@@ -38,11 +38,12 @@ class OutboxPublishSchedulerTest {
     }
 
     @Test
-    void publishPendingEvents_shouldStopAtBatchCap_whenBacklogNeverDrains() {
-        when(publisher.publishNextBatch()).thenReturn(true);
+    void publishPendingEvents_shouldNotCapBatches_whenBacklogIsLong() {
+        when(publisher.publishNextBatch())
+                .thenReturn(true, true, true, true, true, true, true, true, true, true, true, false);
 
         scheduler.publishPendingEvents();
 
-        verify(publisher, times(10)).publishNextBatch();
+        verify(publisher, times(12)).publishNextBatch();
     }
 }

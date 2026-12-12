@@ -7,11 +7,16 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 import software.amazon.awssdk.enhanced.dynamodb.DynamoDbEnhancedClient;
 import software.amazon.awssdk.enhanced.dynamodb.DynamoDbTable;
+import software.amazon.awssdk.enhanced.dynamodb.Expression;
 import software.amazon.awssdk.enhanced.dynamodb.Key;
 
 @Repository
 @RequiredArgsConstructor
 public class OutboxRepository {
+
+    private static final Expression UNFAILED = Expression.builder()
+            .expression("attribute_not_exists(failedAt)")
+            .build();
 
     private final DynamoDbEnhancedClient dynamoDb;
     private final DynamoDbProperties properties;
@@ -21,7 +26,15 @@ public class OutboxRepository {
     }
 
     public List<OutboxItem> findBatch(int limit) {
-        return Pages.first(table().scan(request -> request.limit(limit))).items();
+        return table().scan(request -> request.filterExpression(UNFAILED))
+                .items()
+                .stream()
+                .limit(limit)
+                .toList();
+    }
+
+    public void markFailed(OutboxItem item) {
+        table().updateItem(item);
     }
 
     public void delete(String outboxId) {

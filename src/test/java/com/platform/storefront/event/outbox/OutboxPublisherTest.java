@@ -1,5 +1,6 @@
 package com.platform.storefront.event.outbox;
 
+import static com.platform.storefront.fixture.ItemFixtures.outbox;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -13,24 +14,34 @@ import com.platform.storefront.config.OutboxProperties;
 import com.platform.storefront.config.messaging.SnsTopic;
 import com.platform.storefront.domain.outbox.OutboxItem;
 import com.platform.storefront.repositories.OutboxRepository;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import software.amazon.awssdk.awscore.exception.AwsErrorDetails;
+import software.amazon.awssdk.awscore.exception.AwsServiceException;
 import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.services.sns.SnsClient;
 import software.amazon.awssdk.services.sns.model.PublishRequest;
+import software.amazon.awssdk.services.sns.model.SnsException;
 
 @ExtendWith(MockitoExtension.class)
 class OutboxPublisherTest {
 
     private static final String TOPIC_ARN = "arn:aws:sns:local:000000000000:events";
     private static final int BATCH_SIZE = 2;
+    private static final Instant NOW = Instant.parse("2026-03-10T09:30:00Z");
 
     @Mock
     private OutboxRepository outboxRepository;
@@ -43,7 +54,8 @@ class OutboxPublisherTest {
     @BeforeEach
     void setUp() {
         var properties = new OutboxProperties(true, Duration.ofSeconds(1), BATCH_SIZE);
-        publisher = new OutboxPublisher(outboxRepository, snsClient, new SnsTopic(TOPIC_ARN), properties);
+        publisher = new OutboxPublisher(outboxRepository, snsClient, new SnsTopic(TOPIC_ARN), properties,
+                Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     @Test
@@ -158,7 +170,93 @@ class OutboxPublisherTest {
         verify(outboxRepository, never()).delete(any());
     }
 
+    @Test
+    void publishNextBatch_shouldMarkItemFailedAndPublishNext_whenSnsRejectsItPermanently() {
+        var rejected = item("a", "OrderPlaced");
+        var next = item("b", "ReportRequested");
+        when(outboxRepository.findBatch(BATCH_SIZE)).thenReturn(List.of(rejected, next));
+        when(snsClient.publish(any(PublishRequest.class)))
+                .thenThrow(snsRefusal(400, "InvalidParameter", "Message too long"))
+                .thenReturn(null);
+
+        var hasMore = publisher.publishNextBatch();
+
+        verify(outboxRepository).markFailed(rejected);
+        verify(outboxRepository, never()).delete("a");
+        verify(outboxRepository).delete("b");
+        assertThat(rejected.getFailedAt()).isEqualTo(NOW);
+        assertThat(rejected.getFailureReason()).contains("Message too long");
+        assertThat(hasMore).isTrue();
+    }
+
+    @ParameterizedTest
+    @MethodSource("transientFailures")
+    void publishNextBatch_shouldStopBatchAndKeepItemsPending_whenSnsFailureIsTransient(RuntimeException failure) {
+        var first = item("a", "OrderPlaced");
+        when(outboxRepository.findBatch(BATCH_SIZE)).thenReturn(List.of(first, item("b", "ReportRequested")));
+        when(snsClient.publish(any(PublishRequest.class))).thenThrow(failure);
+
+        var hasMore = publisher.publishNextBatch();
+
+        verify(snsClient, times(1)).publish(any(PublishRequest.class));
+        verify(outboxRepository, never()).markFailed(any());
+        verify(outboxRepository, never()).delete(any());
+        assertThat(first.getFailedAt()).isNull();
+        assertThat(hasMore).isFalse();
+    }
+
+    @Test
+    void publishNextBatch_shouldStopBatch_whenMarkingItemFailedFails() {
+        when(outboxRepository.findBatch(BATCH_SIZE))
+                .thenReturn(List.of(item("a", "OrderPlaced"), item("b", "ReportRequested")));
+        when(snsClient.publish(any(PublishRequest.class)))
+                .thenThrow(snsRefusal(400, "InvalidParameter", "Message too long"));
+        doThrow(SdkClientException.create("dynamo down")).when(outboxRepository).markFailed(any());
+
+        var hasMore = publisher.publishNextBatch();
+
+        verify(snsClient, times(1)).publish(any(PublishRequest.class));
+        verify(outboxRepository, never()).delete(any());
+        assertThat(hasMore).isFalse();
+    }
+
+    @Test
+    void publishNextBatch_shouldTruncateFailureReason_whenSnsMessageIsLong() {
+        var rejected = item("a", "OrderPlaced");
+        when(outboxRepository.findBatch(BATCH_SIZE)).thenReturn(List.of(rejected));
+        when(snsClient.publish(any(PublishRequest.class)))
+                .thenThrow(snsRefusal(400, "InvalidParameter", "x".repeat(2_000)));
+
+        publisher.publishNextBatch();
+
+        assertThat(rejected.getFailureReason()).hasSize(500);
+    }
+
+    private static Stream<Named<RuntimeException>> transientFailures() {
+        return Stream.of(
+                Named.of("SNS unreachable", SdkClientException.create("Unable to execute HTTP request")),
+                Named.of("500 InternalError", snsRefusal(500, "InternalError", "Refused")),
+                Named.of("503 ServiceUnavailable", snsRefusal(503, "ServiceUnavailable", "Refused")),
+                Named.of("403 AuthorizationError", snsRefusal(403, "AuthorizationError", "Refused")),
+                Named.of("429 Throttling", snsRefusal(429, "Throttling", "Refused")),
+                Named.of("400 Throttling", snsRefusal(400, "Throttling", "Refused")),
+                Named.of("400 ExpiredToken", snsRefusal(400, "ExpiredToken", "Refused")),
+                Named.of("400 KMSDisabled", snsRefusal(400, "KMSDisabled", "Refused")));
+    }
+
+    private static AwsServiceException snsRefusal(int status, String errorCode, String errorMessage) {
+        return SnsException.builder()
+                .statusCode(status)
+                .message(errorMessage)
+                .awsErrorDetails(AwsErrorDetails.builder()
+                        .errorCode(errorCode)
+                        .errorMessage(errorMessage)
+                        .serviceName("Sns")
+                        .build())
+                .build();
+    }
+
     private static OutboxItem item(String id, String eventType) {
-        return new OutboxItem(id, eventType, "{\"a\":1}", Instant.EPOCH);
+        return outbox(id, eventType);
     }
 }
