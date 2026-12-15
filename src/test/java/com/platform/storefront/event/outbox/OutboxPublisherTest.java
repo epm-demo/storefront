@@ -45,6 +45,8 @@ class OutboxPublisherTest {
     private static final Duration INITIAL_DELAY = Duration.ofSeconds(5);
     private static final Duration MAX_DELAY = Duration.ofMinutes(5);
     private static final Instant NOW = Instant.parse("2026-03-10T09:30:00Z");
+    private static final String TRACEPARENT = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+    private static final String TRACEPARENT_ATTRIBUTE = "traceparent";
 
     @Mock
     private OutboxRepository outboxRepository;
@@ -267,6 +269,56 @@ class OutboxPublisherTest {
         publisher.publishNextBatch();
 
         assertThat(rejected.getFailureReason()).hasSize(500);
+    }
+
+    @Test
+    void publishNextBatch_shouldSendTraceparentAttribute_whenStored() {
+        when(outboxRepository.findDueBatch(NOW, BATCH_SIZE)).thenReturn(List.of(tracedItem("a")));
+
+        publisher.publishNextBatch();
+
+        var attribute = singlePublishedRequest().messageAttributes().get(TRACEPARENT_ATTRIBUTE);
+        assertThat(attribute).isNotNull();
+        assertThat(List.of(attribute.dataType(), attribute.stringValue())).containsExactly("String", TRACEPARENT);
+    }
+
+    @Test
+    void publishNextBatch_shouldOmitTraceparentAttribute_whenNotStored() {
+        when(outboxRepository.findDueBatch(NOW, BATCH_SIZE)).thenReturn(List.of(item("a", "OrderPlaced")));
+
+        publisher.publishNextBatch();
+
+        assertThat(singlePublishedRequest().messageAttributes()).containsOnlyKeys("eventType");
+    }
+
+    @Test
+    void publishNextBatch_shouldKeepTraceparent_whenRetryDeferred() {
+        var traced = tracedItem("a");
+        when(outboxRepository.findDueBatch(NOW, BATCH_SIZE)).thenReturn(List.of(traced));
+        when(snsClient.publish(any(PublishRequest.class)))
+                .thenThrow(SdkClientException.create("sns down"))
+                .thenThrow(SdkClientException.create("sns down"))
+                .thenReturn(null);
+
+        IntStream.range(0, 3).forEach(attempt -> publisher.publishNextBatch());
+
+        var captor = ArgumentCaptor.forClass(PublishRequest.class);
+        verify(snsClient, times(3)).publish(captor.capture());
+        assertThat(captor.getAllValues())
+                .extracting(request -> request.messageAttributes().get(TRACEPARENT_ATTRIBUTE).stringValue())
+                .containsExactly(TRACEPARENT, TRACEPARENT, TRACEPARENT);
+    }
+
+    private PublishRequest singlePublishedRequest() {
+        var captor = ArgumentCaptor.forClass(PublishRequest.class);
+        verify(snsClient).publish(captor.capture());
+        return captor.getValue();
+    }
+
+    private static OutboxItem tracedItem(String id) {
+        var item = item(id, "OrderPlaced");
+        item.setTraceparent(TRACEPARENT);
+        return item;
     }
 
     private static Stream<Named<RuntimeException>> transientFailures() {

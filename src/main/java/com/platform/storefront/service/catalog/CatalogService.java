@@ -3,6 +3,8 @@ package com.platform.storefront.service.catalog;
 import com.platform.storefront.cache.CachedFolder;
 import com.platform.storefront.cache.CachedPage;
 import com.platform.storefront.cache.FolderTreeCache;
+import com.platform.storefront.cache.PageLoadCoalescer;
+import com.platform.storefront.cache.PageLookup;
 import com.platform.storefront.cache.ProductPageCache;
 import com.platform.storefront.dto.FolderTreeDto;
 import com.platform.storefront.dto.ProductDto;
@@ -24,6 +26,7 @@ public class CatalogService {
     private final FolderService folderService;
     private final FolderTreeCache folderTreeCache;
     private final ProductPageCache productPageCache;
+    private final PageLoadCoalescer pageLoadCoalescer;
     private final ProductRepository productRepository;
     private final CallerResolver callerResolver;
     private final CatalogMapper catalogMapper;
@@ -68,8 +71,27 @@ public class CatalogService {
     }
 
     private CachedPage storedPage(String folderId, int limit, Optional<String> cursor) {
-        return productPageCache.get(folderId, limit, cursor)
-                .orElseGet(() -> loadAndCachePage(folderId, limit, cursor));
+        return switch (productPageCache.lookup(folderId, limit, cursor)) {
+            case PageLookup.Hit hit -> hit.page();
+            case PageLookup.Miss miss -> coalescedLoad(folderId, limit, cursor, true);
+            case PageLookup.Unavailable unavailable -> coalescedLoad(folderId, limit, cursor, false);
+        };
+    }
+
+    private CachedPage coalescedLoad(String folderId, int limit, Optional<String> cursor, boolean recheckCache) {
+        return pageLoadCoalescer.load(
+                ProductPageCache.pageKey(folderId, limit, cursor),
+                () -> recheckCache
+                        ? recheckedLoad(folderId, limit, cursor)
+                        : loadAndCachePage(folderId, limit, cursor));
+    }
+
+    private CachedPage recheckedLoad(String folderId, int limit, Optional<String> cursor) {
+        return switch (productPageCache.lookup(folderId, limit, cursor)) {
+            case PageLookup.Hit hit -> hit.page();
+            case PageLookup.Miss miss -> loadAndCachePage(folderId, limit, cursor);
+            case PageLookup.Unavailable unavailable -> loadAndCachePage(folderId, limit, cursor);
+        };
     }
 
     private CachedPage loadAndCachePage(String folderId, int limit, Optional<String> cursor) {

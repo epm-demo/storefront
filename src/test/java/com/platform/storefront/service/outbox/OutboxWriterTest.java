@@ -1,8 +1,11 @@
 package com.platform.storefront.service.outbox;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static com.platform.storefront.fixture.TestTracing.traceparentPatternOf;
 
+import com.platform.storefront.fixture.TestTracing;
 import com.platform.storefront.service.payload.ReportRequestedPayload;
+import com.platform.storefront.tracing.CurrentTraceparent;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -16,7 +19,9 @@ class OutboxWriterTest {
     private static final Instant NOW = Instant.parse("2026-03-10T09:30:00Z");
 
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
-    private final OutboxWriter writer = new OutboxWriter(jsonMapper, Clock.fixed(NOW, ZoneOffset.UTC));
+    private final TestTracing tracing = new TestTracing();
+    private final OutboxWriter writer = new OutboxWriter(jsonMapper, Clock.fixed(NOW, ZoneOffset.UTC),
+            new CurrentTraceparent(tracing.tracer(), tracing.propagator()));
 
     @Test
     void envelope_shouldWrapPayloadInEnvelope_whenPayloadGiven() {
@@ -52,5 +57,25 @@ class OutboxWriterTest {
 
         assertThat(first.getOutboxId()).isNotEqualTo(second.getOutboxId());
         assertThat(first.getEnvelope()).isNotEqualTo(second.getEnvelope());
+    }
+
+    @Test
+    void envelope_shouldStoreCurrentTraceparent_whenSpanActive() {
+        var span = tracing.startSpan();
+
+        try (var ignored = tracing.tracer().withSpan(span)) {
+            var item = writer.envelope("OrderPlaced", "payload");
+
+            assertThat(item.getTraceparent()).matches(traceparentPatternOf(span));
+        } finally {
+            span.end();
+        }
+    }
+
+    @Test
+    void envelope_shouldLeaveTraceparentEmpty_whenNoSpanActive() {
+        var item = writer.envelope("OrderPlaced", "payload");
+
+        assertThat(item.getTraceparent()).isNull();
     }
 }

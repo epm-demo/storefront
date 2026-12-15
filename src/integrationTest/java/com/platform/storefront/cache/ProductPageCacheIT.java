@@ -27,25 +27,25 @@ class ProductPageCacheIT extends IntegrationTest {
         var page = page("Apple", NEXT_CURSOR);
         cache.put(FOLDER_ID, LIMIT, Optional.empty(), page);
 
-        var cached = cache.get(FOLDER_ID, LIMIT, Optional.empty());
+        var cached = cache.lookup(FOLDER_ID, LIMIT, Optional.empty());
 
-        assertThat(cached).contains(page);
+        assertThat(cached).isEqualTo(new PageLookup.Hit(page));
     }
 
     @Test
     void get_shouldReturnEmpty_whenPageNotPut() {
-        var cached = cache.get(FOLDER_ID, LIMIT, Optional.empty());
+        var cached = cache.lookup(FOLDER_ID, LIMIT, Optional.empty());
 
-        assertThat(cached).isEmpty();
+        assertThat(cached).isInstanceOf(PageLookup.Miss.class);
     }
 
     @Test
     void get_shouldReturnEmpty_whenOnlyOtherLimitPut() {
         cache.put(FOLDER_ID, LIMIT, Optional.empty(), page("Apple", NEXT_CURSOR));
 
-        var cached = cache.get(FOLDER_ID, LIMIT + 1, Optional.empty());
+        var cached = cache.lookup(FOLDER_ID, LIMIT + 1, Optional.empty());
 
-        assertThat(cached).isEmpty();
+        assertThat(cached).isInstanceOf(PageLookup.Miss.class);
     }
 
     @Test
@@ -75,8 +75,9 @@ class ProductPageCacheIT extends IntegrationTest {
 
         cache.evictFolder(FOLDER_ID);
 
-        assertThat(List.of(cache.get(FOLDER_ID, LIMIT, Optional.empty()), cache.get(FOLDER_ID, LIMIT, NEXT_CURSOR)))
-                .allMatch(Optional::isEmpty);
+        assertThat(
+                List.of(cache.lookup(FOLDER_ID, LIMIT, Optional.empty()), cache.lookup(FOLDER_ID, LIMIT, NEXT_CURSOR)))
+                .allMatch(PageLookup.Miss.class::isInstance);
     }
 
     @Test
@@ -86,7 +87,7 @@ class ProductPageCacheIT extends IntegrationTest {
 
         cache.evictFolder(FOLDER_ID);
 
-        assertThat(cache.get(OTHER_FOLDER_ID, LIMIT, Optional.empty())).contains(otherPage);
+        assertThat(cache.lookup(OTHER_FOLDER_ID, LIMIT, Optional.empty())).isEqualTo(new PageLookup.Hit(otherPage));
     }
 
     private static CachedPage page(String productName, Optional<String> nextCursor) {

@@ -6,7 +6,7 @@ import com.platform.storefront.domain.outbox.OutboxItem;
 import com.platform.storefront.logging.LogEvent;
 import com.platform.storefront.repositories.OutboxRepository;
 import java.time.Clock;
-import java.util.Map;
+import java.util.HashMap;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
@@ -23,6 +23,7 @@ import software.amazon.awssdk.services.sns.model.PublishRequest;
 public class OutboxPublisher {
 
     private static final String EVENT_TYPE_ATTRIBUTE = "eventType";
+    private static final String TRACEPARENT_ATTRIBUTE = "traceparent";
     private static final String STRING_DATA_TYPE = "String";
 
     private final OutboxRepository outboxRepository;
@@ -126,14 +127,22 @@ public class OutboxPublisher {
     }
 
     private PublishRequest toPublishRequest(OutboxItem item) {
-        var eventTypeAttribute = MessageAttributeValue.builder()
-                .dataType(STRING_DATA_TYPE)
-                .stringValue(item.getEventType())
-                .build();
+        var attributes = new HashMap<String, MessageAttributeValue>();
+        attributes.put(EVENT_TYPE_ATTRIBUTE, stringAttribute(item.getEventType()));
+        if (item.getTraceparent() != null) {
+            attributes.put(TRACEPARENT_ATTRIBUTE, stringAttribute(item.getTraceparent()));
+        }
         return PublishRequest.builder()
                 .topicArn(topic.arn())
                 .message(item.getEnvelope())
-                .messageAttributes(Map.of(EVENT_TYPE_ATTRIBUTE, eventTypeAttribute))
+                .messageAttributes(attributes)
+                .build();
+    }
+
+    private MessageAttributeValue stringAttribute(String value) {
+        return MessageAttributeValue.builder()
+                .dataType(STRING_DATA_TYPE)
+                .stringValue(value)
                 .build();
     }
 }

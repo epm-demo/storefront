@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.platform.storefront.config.OutboxProperties;
@@ -19,8 +21,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import software.amazon.awssdk.awscore.exception.AwsErrorDetails;
+import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.services.sns.SnsClient;
 import software.amazon.awssdk.services.sns.model.PublishRequest;
 import software.amazon.awssdk.services.sns.model.SnsException;
@@ -29,6 +33,7 @@ import software.amazon.awssdk.services.sqs.model.Message;
 class OutboxPublisherIT extends IntegrationTest {
 
     private static final String REPORT_REQUESTED = "ReportRequested";
+    private static final String TRACEPARENT = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
 
     @Autowired
     private OutboxPublisher publisher;
@@ -127,6 +132,59 @@ class OutboxPublisherIT extends IntegrationTest {
         assertThat(outboxRepository.findDueBatch(Instant.now(), properties.batchSize())).isEmpty();
         assertThat(tables.items(DynamoDbTables.OUTBOX)).hasSize(1);
         assertThat(bus.receiveAll(MessageBus.REPORT_QUEUE)).isEmpty();
+    }
+
+    @Test
+    void publishNextBatch_shouldSendStoredTraceparentOnEveryAttempt_whenRetryDeferredInTable() {
+        var item = outbox(REPORT_REQUESTED);
+        item.setTraceparent(TRACEPARENT);
+        outboxRepository.save(item);
+        var failingOnce = failingFirstPublish();
+        new OutboxPublisher(outboxRepository, failingOnce, new SnsTopic(bus.topicArn()), properties, clock)
+                .publishNextBatch();
+        var afterBackoff = Clock.offset(clock, properties.retry().maxDelay().multipliedBy(2));
+
+        new OutboxPublisher(outboxRepository, failingOnce, new SnsTopic(bus.topicArn()), properties, afterBackoff)
+                .publishNextBatch();
+
+        var captor = ArgumentCaptor.forClass(PublishRequest.class);
+        verify(failingOnce, times(2)).publish(captor.capture());
+        assertThat(captor.getAllValues())
+                .extracting(request -> request.messageAttributes().get("traceparent").stringValue())
+                .containsExactly(TRACEPARENT, TRACEPARENT);
+    }
+
+    @Test
+    void publishNextBatch_shouldDeliverTraceparentAttribute_whenStored() {
+        var item = outbox(REPORT_REQUESTED);
+        item.setTraceparent(TRACEPARENT);
+        outboxRepository.save(item);
+
+        publisher.publishNextBatch();
+
+        assertThat(awaitMessages(MessageBus.REPORT_QUEUE))
+                .singleElement()
+                .satisfies(message -> assertThat(message.messageAttributes().get("traceparent").stringValue())
+                        .isEqualTo(TRACEPARENT));
+    }
+
+    @Test
+    void publishNextBatch_shouldDeliverWithoutTraceparentAttribute_whenNotStored() {
+        outboxRepository.save(outbox(REPORT_REQUESTED));
+
+        publisher.publishNextBatch();
+
+        assertThat(awaitMessages(MessageBus.REPORT_QUEUE))
+                .singleElement()
+                .satisfies(message -> assertThat(message.messageAttributes()).doesNotContainKey("traceparent"));
+    }
+
+    private SnsClient failingFirstPublish() {
+        var failing = mock(SnsClient.class);
+        when(failing.publish(any(PublishRequest.class)))
+                .thenThrow(SdkClientException.create("sns down"))
+                .thenAnswer(invocation -> snsClient.publish(invocation.<PublishRequest>getArgument(0)));
+        return failing;
     }
 
     private SnsClient rejectingFirstPublish() {

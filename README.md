@@ -12,6 +12,14 @@ Swagger UI for the current `develop` API: https://epm-demo.github.io/storefront
 - Merges into `develop`: the same checks, then the container image, the API reference on GitHub Pages and the deployment to the single cloud environment (enabled once the AWS environment is provisioned).
 - `main` is reserved for production: the same pipeline runs on every push, and the release is a manual "Run workflow" of Production. It needs a `production` environment with the `AWS_DEPLOY_ROLE_ARN`, `AWS_REGION`, `ECR_REPOSITORY`, `ECS_CLUSTER` and `ECS_SERVICE` variables. In this demo nothing is merged into `main` yet; the path is ready.
 
+## Caching
+
+- The folder tree cache loads once per key.
+- Product pages are cached in Redis per folder. The expiry of a folder key is spread by `storefront.cache.product-page-ttl-jitter` (default `0.1`, that is +-10% of `product-page-ttl`, allowed range 0 to 0.5) so keys do not expire together.
+- Concurrent misses for the same page share one database read within one running copy of the service.
+- There is no lock shared between copies, so with two to four copies at most one load per copy is accepted.
+- If Redis is unavailable, the service reads from the database and logs `PAGE_CACHE_UNAVAILABLE`.
+
 ## Run locally
 
 1. From your checkout of the platform repository, start the local stack (Moto on `127.0.0.1:5000`, Redis on `127.0.0.1:6379`, PostgreSQL). It also creates the Storefront tables, queue and Cognito pool:

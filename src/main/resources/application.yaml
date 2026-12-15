@@ -24,10 +24,34 @@ spring:
         access-key: ${STOREFRONT_AWS_ACCESS_KEY_ID:test}
         secret-key: ${STOREFRONT_AWS_SECRET_ACCESS_KEY:test}
       sqs:
+        observation-enabled: true
         queue-not-found-strategy: fail
         listener:
           max-messages-per-poll: ${STOREFRONT_CONSUMER_MAX_MESSAGES:10}
           poll-timeout: ${STOREFRONT_CONSUMER_WAIT_TIME:10s}
+
+management:
+  tracing:
+    sampling:
+      probability: ${STOREFRONT_TRACING_SAMPLING_PROBABILITY:1.0}
+    propagation:
+      type: w3c
+    export:
+      otlp:
+        enabled: ${STOREFRONT_TRACING_EXPORT_ENABLED:false}
+  logging:
+    export:
+      otlp:
+        enabled: false
+  otlp:
+    metrics:
+      export:
+        enabled: false
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${STOREFRONT_TRACING_OTLP_ENDPOINT:}
 
 logging:
   structured:
@@ -72,6 +96,7 @@ storefront:
     folder-tree-ttl: ${STOREFRONT_CACHE_FOLDER_TREE_TTL:30s}
     client-ttl: ${STOREFRONT_CACHE_CLIENT_TTL:60s}
     product-page-ttl: ${STOREFRONT_CACHE_PRODUCT_PAGE_TTL:10m}
+    product-page-ttl-jitter: ${STOREFRONT_CACHE_PRODUCT_PAGE_TTL_JITTER:0.1}
   ai:
     model: ${STOREFRONT_AI_MODEL:claude-haiku-5-5}
     thinking: ${STOREFRONT_AI_THINKING:off}

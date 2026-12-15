@@ -16,6 +16,7 @@ import static org.mockito.Mockito.when;
 import com.platform.storefront.cache.CachedPage;
 import com.platform.storefront.cache.CachedFolder;
 import com.platform.storefront.cache.FolderTreeCache;
+import com.platform.storefront.cache.PageLookup;
 import com.platform.storefront.cache.ProductPageCache;
 import com.platform.storefront.domain.folder.FolderIds;
 import com.platform.storefront.domain.folder.FolderItem;
@@ -115,7 +116,8 @@ class ProductChangedConsumerIT extends IntegrationTest {
         publishEvent(newProduct.envelope());
 
         await().atMost(QUEUE_SETTLE_TIMEOUT)
-                .until(() -> productPageCache.get(LEAF_FOLDER_ID, PAGE_LIMIT, Optional.empty()).isEmpty());
+                .until(() -> productPageCache.lookup(LEAF_FOLDER_ID, PAGE_LIMIT,
+                        Optional.empty()) instanceof PageLookup.Miss);
     }
 
     @Test
@@ -194,7 +196,8 @@ class ProductChangedConsumerIT extends IntegrationTest {
         publishEvent(newProduct.withVersion(2).envelope());
 
         await().atMost(QUEUE_SETTLE_TIMEOUT)
-                .until(() -> productPageCache.get(LEAF_FOLDER_ID, PAGE_LIMIT, Optional.empty()).isEmpty());
+                .until(() -> productPageCache.lookup(LEAF_FOLDER_ID, PAGE_LIMIT,
+                        Optional.empty()) instanceof PageLookup.Miss);
         assertThat(productRepository.find(newProduct.productId())).map(ProductItem::getVersion).contains(2L);
     }
 

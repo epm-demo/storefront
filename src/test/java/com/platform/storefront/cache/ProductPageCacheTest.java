@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.platform.storefront.config.CacheProperties;
@@ -17,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.random.RandomGenerator;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -40,6 +42,7 @@ class ProductPageCacheTest {
     private static final String KEY = "storefront:folder-pages:" + FOLDER_ID;
     private static final int LIMIT = 20;
     private static final Duration TTL = Duration.ofMinutes(5);
+    private static final double JITTER = 0.1;
     private static final RedisConnectionFailureException REDIS_DOWN = new RedisConnectionFailureException("down");
 
     @Mock
@@ -48,22 +51,33 @@ class ProductPageCacheTest {
     @Mock
     private HashOperations<String, Object, Object> hashOperations;
 
+    @Mock
+    private RandomGenerator random;
+
     private ProductPageCache cache;
 
     @BeforeEach
     void setUp() {
         when(redis.<Object, Object>opsForHash()).thenReturn(hashOperations);
-        var properties = new CacheProperties(Duration.ofMinutes(1), Duration.ofMinutes(1), TTL);
-        cache = new ProductPageCache(redis, JsonMapper.builder().build(), properties);
+        cache = cacheWith(TTL, 0.0);
     }
 
     @Test
-    void get_shouldReturnEmpty_whenRedisDown() {
+    void lookup_shouldReturnUnavailable_whenRedisDown() {
         when(hashOperations.get(anyString(), any())).thenThrow(REDIS_DOWN);
 
-        var cached = cache.get(FOLDER_ID, LIMIT, Optional.empty());
+        var cached = cache.lookup(FOLDER_ID, LIMIT, Optional.empty());
 
-        assertThat(cached).isEmpty();
+        assertThat(cached).isInstanceOf(PageLookup.Unavailable.class);
+    }
+
+    @Test
+    void lookup_shouldReturnMiss_whenPageNotStored() {
+        when(hashOperations.get(anyString(), any())).thenReturn(null);
+
+        var cached = cache.lookup(FOLDER_ID, LIMIT, Optional.empty());
+
+        assertThat(cached).isInstanceOf(PageLookup.Miss.class);
     }
 
     @Test
@@ -143,6 +157,70 @@ class ProductPageCacheTest {
         assertThatCode(() -> cache.put(FOLDER_ID, LIMIT, Optional.empty(), page())).doesNotThrowAnyException();
         verify(hashOperations).put(anyString(), any(), any());
         verify(redis, never()).expire(anyString(), any(Duration.class));
+    }
+
+    @Test
+    void put_shouldShortenTimeToLiveByJitter_whenRandomAtLowerBound() {
+        when(redis.getExpire(KEY)).thenReturn(-1L);
+        when(random.nextDouble(-JITTER, JITTER)).thenReturn(-JITTER);
+
+        cacheWith(TTL, JITTER).put(FOLDER_ID, LIMIT, Optional.empty(), page());
+
+        verify(redis).expire(KEY, Duration.ofSeconds(270));
+    }
+
+    @Test
+    void put_shouldLengthenTimeToLiveByJitter_whenRandomAtUpperBound() {
+        when(redis.getExpire(KEY)).thenReturn(-1L);
+        when(random.nextDouble(-JITTER, JITTER)).thenReturn(JITTER);
+
+        cacheWith(TTL, JITTER).put(FOLDER_ID, LIMIT, Optional.empty(), page());
+
+        verify(redis).expire(KEY, Duration.ofSeconds(330));
+    }
+
+    @Test
+    void put_shouldNotGoBelowOneSecond_whenJitteredTimeToLiveIsShorter() {
+        when(redis.getExpire(KEY)).thenReturn(-1L);
+        when(random.nextDouble(-0.5, 0.5)).thenReturn(-0.5);
+
+        cacheWith(Duration.ofMillis(1500), 0.5).put(FOLDER_ID, LIMIT, Optional.empty(), page());
+
+        verify(redis).expire(KEY, Duration.ofSeconds(1));
+    }
+
+    @Test
+    void put_shouldUseOneSecond_whenConfiguredTimeToLiveIsShorterAndJitterOff() {
+        when(redis.getExpire(KEY)).thenReturn(-1L);
+
+        cacheWith(Duration.ofMillis(200), 0.0).put(FOLDER_ID, LIMIT, Optional.empty(), page());
+
+        verify(redis).expire(KEY, Duration.ofSeconds(1));
+    }
+
+    @Test
+    void put_shouldNotDrawRandomJitter_whenJitterOff() {
+        when(redis.getExpire(KEY)).thenReturn(-1L);
+
+        cache.put(FOLDER_ID, LIMIT, Optional.empty(), page());
+
+        verifyNoInteractions(random);
+    }
+
+    @Test
+    void pageKey_shouldDiffer_whenLimitOrCursorDiffers() {
+        var keys = List.of(
+                ProductPageCache.pageKey(FOLDER_ID, LIMIT, Optional.empty()),
+                ProductPageCache.pageKey(FOLDER_ID, LIMIT + 1, Optional.empty()),
+                ProductPageCache.pageKey(FOLDER_ID, LIMIT, Optional.of("next")),
+                ProductPageCache.pageKey("other-folder", LIMIT, Optional.empty()));
+
+        assertThat(keys).doesNotHaveDuplicates();
+    }
+
+    private ProductPageCache cacheWith(Duration productPageTtl, double jitter) {
+        var properties = new CacheProperties(Duration.ofMinutes(1), Duration.ofMinutes(1), productPageTtl, jitter);
+        return new ProductPageCache(redis, JsonMapper.builder().build(), properties, random);
     }
 
     private static CachedPage page() {
