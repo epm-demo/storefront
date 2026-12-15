@@ -1,6 +1,6 @@
 # Production releases are manual from main: every push to main runs the build,
 # and the deploy job runs only from "Run workflow" on main. It needs a `production`
-# GitHub environment with AWS_DEPLOY_ROLE_ARN, AWS_REGION, ECR_REPOSITORY, ECS_CLUSTER and ECS_SERVICE variables.
+# GitHub environment with an AWS_DEPLOY_ROLE_ARN secret and AWS_REGION, ECR_REPOSITORY, ECS_CLUSTER and ECS_SERVICE variables.
 name: Production
 
 on:
@@ -25,5 +25,6 @@ jobs:
     uses: ./.github/workflows/deploy.yml
     with:
       environment: production
+    secrets: inherit
     permissions:
       id-token: write

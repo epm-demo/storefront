@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' && format('release-develop-{0}', github.repository) || format('ci-{0}', github.run_id) }}
+  cancel-in-progress: false
+
 jobs:
   build:
     concurrency:
@@ -57,13 +61,61 @@ jobs:
             exit 1
           fi
 
+  terraform-changes:
+    name: Detect Terraform changes
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Compare with the last successful release
+        id: diff
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          released=$(gh run list --workflow ci.yml --branch develop --event push --status success --limit 1 \
+            --json headSha --jq '.[0].headSha // ""')
+          if [ -z "$released" ] || ! git cat-file -e "${released}^{commit}" 2>/dev/null; then
+            echo "::notice::No successful release to compare with, so Terraform is applied"
+            changed=true
+          elif git diff --quiet "$released" "$GITHUB_SHA" -- terraform .github/workflows/terraform.yml; then
+            changed=false
+          else
+            changed=true
+          fi
+          echo "changed=${changed}" >> "$GITHUB_OUTPUT"
+
+  terraform-apply:
+    name: Apply Terraform
+    if: needs.terraform-changes.outputs.changed == 'true'
+    needs: [push-image, terraform-changes]
+    uses: ./.github/workflows/terraform.yml
+    with:
+      initial-image-tag: ${{ github.sha }}
+    secrets: inherit
+    permissions:
+      contents: read
+      id-token: write
+
   deploy-dev:
-    name: Deploy to development (disabled until the development environment exists)
-    if: false && github.event_name == 'push' && github.ref == 'refs/heads/develop'
-    needs: build
+    name: Deploy to development
+    if: >-
+      ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/develop'
+      && needs.push-image.result == 'success' && needs.terraform-changes.result == 'success'
+      && contains(fromJSON('["success", "skipped"]'), needs.terraform-apply.result) }}
+    needs: [build, push-image, terraform-changes, terraform-apply]
     uses: ./.github/workflows/deploy.yml
     with:
       environment: development
+    secrets: inherit
     permissions:
       id-token: write
 
