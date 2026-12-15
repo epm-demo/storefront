@@ -75,11 +75,15 @@ jobs:
             aws ecs update-service --cluster "$ECS_CLUSTER" --service "$ECS_SERVICE" --task-definition "$revision"
           fi
           aws ecs wait services-stable --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE"
-          primary_deployment=$(aws ecs describe-services --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE" \
-            --query 'services[0].deployments[?status==`PRIMARY`] | [0].[taskDefinition, rolloutState]' --output text)
-          read -r primary rollout <<<"$primary_deployment"
+          for _ in $(seq 40); do
+            primary_deployment=$(aws ecs describe-services --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE" \
+              --query 'services[0].deployments[?status==`PRIMARY`] | [0].[taskDefinition, rolloutState]' --output text)
+            read -r primary rollout <<<"$primary_deployment"
+            [ "$rollout" != "IN_PROGRESS" ] && break
+            sleep 15
+          done
           if [ "$primary" != "$revision" ] || [ "$rollout" != "COMPLETED" ]; then
-            echo "::error::Deployment rolled back by the circuit breaker: the service runs $primary ($rollout), not $revision"
+            echo "::error::Rollout of $revision did not complete: the service runs $primary ($rollout)"
             exit 1
           fi
       - name: Record the image tag the service runs healthy
