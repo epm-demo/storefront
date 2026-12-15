@@ -32,6 +32,7 @@ dependencyManagement {
 
 dependencies {
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
+    implementation("org.springframework.boot:spring-boot-starter-opentelemetry")
     implementation("org.springframework.boot:spring-boot-starter-validation")
     implementation("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server")
     implementation("org.springframework.boot:spring-boot-starter-data-redis")
@@ -51,6 +52,7 @@ dependencies {
     annotationProcessor("org.projectlombok:lombok")
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")
+    testImplementation("io.micrometer:micrometer-tracing-bridge-otel")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
@@ -125,6 +127,7 @@ testing {
                 implementation("org.springframework.security:spring-security-test")
                 implementation("org.testcontainers:testcontainers")
                 implementation("org.awaitility:awaitility")
+                implementation("org.springframework.boot:spring-boot-micrometer-tracing-test")
             }
             targets {
                 all {

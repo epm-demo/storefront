@@ -2,7 +2,9 @@ package com.platform.storefront.cache;
 
 import com.platform.storefront.config.CacheProperties;
 import com.platform.storefront.logging.LogEvent;
+import java.time.Duration;
 import java.util.Optional;
+import java.util.random.RandomGenerator;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -19,18 +21,27 @@ public class ProductPageCache {
     private static final Logger LOG = LoggerFactory.getLogger(ProductPageCache.class);
     private static final String KEY_PREFIX = "storefront:folder-pages:";
     private static final String FIRST_PAGE_CURSOR = "first";
+    private static final Duration MIN_TTL = Duration.ofSeconds(1);
 
     private final StringRedisTemplate redis;
     private final JsonMapper jsonMapper;
     private final CacheProperties properties;
+    private final RandomGenerator random;
 
-    public Optional<CachedPage> get(String folderId, int limit, Optional<String> cursor) {
+    public static String pageKey(String folderId, int limit, Optional<String> cursor) {
+        return folderId + ":" + field(limit, cursor);
+    }
+
+    public PageLookup lookup(String folderId, int limit, Optional<String> cursor) {
         try {
             Object json = redis.opsForHash().get(key(folderId), field(limit, cursor));
-            return Optional.ofNullable(json).map(value -> jsonMapper.readValue(value.toString(), CachedPage.class));
+            if (json == null) {
+                return new PageLookup.Miss();
+            }
+            return new PageLookup.Hit(jsonMapper.readValue(json.toString(), CachedPage.class));
         } catch (DataAccessException | JacksonException e) {
             logUnavailable("read", folderId, e);
-            return Optional.empty();
+            return new PageLookup.Unavailable();
         }
     }
 
@@ -39,7 +50,7 @@ public class ProductPageCache {
             String key = key(folderId);
             redis.opsForHash().put(key, field(limit, cursor), jsonMapper.writeValueAsString(page));
             if (hasNoExpiry(key)) {
-                redis.expire(key, properties.productPageTtl());
+                redis.expire(key, spreadTtl());
             }
         } catch (DataAccessException | JacksonException e) {
             logUnavailable("write", folderId, e);
@@ -63,7 +74,14 @@ public class ProductPageCache {
         return KEY_PREFIX + folderId;
     }
 
-    private String field(int limit, Optional<String> cursor) {
+    private Duration spreadTtl() {
+        double jitter = properties.productPageTtlJitter();
+        double factor = jitter == 0 ? 1 : 1 + random.nextDouble(-jitter, jitter);
+        var spread = Duration.ofMillis(Math.round(properties.productPageTtl().toMillis() * factor));
+        return spread.compareTo(MIN_TTL) < 0 ? MIN_TTL : spread;
+    }
+
+    private static String field(int limit, Optional<String> cursor) {
         return limit + ":" + cursor.orElse(FIRST_PAGE_CURSOR);
     }
 

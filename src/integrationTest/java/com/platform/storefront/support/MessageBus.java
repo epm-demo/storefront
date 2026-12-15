@@ -63,14 +63,17 @@ public final class MessageBus {
     }
 
     public void publish(String eventType, String body) {
-        var attribute = MessageAttributeValue.builder()
-                .dataType("String")
-                .stringValue(eventType)
-                .build();
+        publish(eventType, body, Map.of());
+    }
+
+    public void publish(String eventType, String body, Map<String, String> extraAttributes) {
+        var attributes = new HashMap<String, MessageAttributeValue>();
+        attributes.put(EVENT_TYPE_ATTRIBUTE, stringAttribute(eventType));
+        extraAttributes.forEach((name, value) -> attributes.put(name, stringAttribute(value)));
         snsClient.publish(request -> request
                 .topicArn(topicArn)
                 .message(body)
-                .messageAttributes(Map.of(EVENT_TYPE_ATTRIBUTE, attribute)));
+                .messageAttributes(attributes));
     }
 
     public void send(String queueName, String body) {
@@ -156,6 +159,13 @@ public final class MessageBus {
                 .attributeNames(QueueAttributeName.QUEUE_ARN))
                 .attributes()
                 .get(QueueAttributeName.QUEUE_ARN);
+    }
+
+    private static MessageAttributeValue stringAttribute(String value) {
+        return MessageAttributeValue.builder()
+                .dataType("String")
+                .stringValue(value)
+                .build();
     }
 
     private static String redrivePolicy(String deadLetterArn) {

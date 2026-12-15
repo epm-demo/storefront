@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.random.RandomGenerator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -363,7 +364,8 @@ class ProductCatalogServiceTest {
         var redis = mock(StringRedisTemplate.class);
         when(redis.delete(anyString())).thenThrow(new RedisConnectionFailureException("down"));
         var cache = new ProductPageCache(redis, JsonMapper.builder().build(),
-                new CacheProperties(Duration.ofMinutes(1), Duration.ofMinutes(1), Duration.ofMinutes(5)));
+                new CacheProperties(Duration.ofMinutes(1), Duration.ofMinutes(1), Duration.ofMinutes(5), 0.0),
+                RandomGenerator.getDefault());
         var serviceWithFailingCache = new ProductCatalogService(productRepository, folderService, placementAdvisor,
                 cache, folderTreeCache);
         givenNewProductPlacedIn(existingFolderPlacement());

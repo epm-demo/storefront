@@ -21,6 +21,7 @@ public class OutboxItem {
     private String failureReason;
     private int attempts;
     private Instant nextAttemptAt;
+    private String traceparent;
 
     public OutboxItem(String outboxId, String eventType, String envelope, Instant createdAt) {
         this.outboxId = outboxId;
