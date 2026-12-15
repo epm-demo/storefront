@@ -19,6 +19,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Named;
@@ -41,6 +42,8 @@ class OutboxPublisherTest {
 
     private static final String TOPIC_ARN = "arn:aws:sns:local:000000000000:events";
     private static final int BATCH_SIZE = 2;
+    private static final Duration INITIAL_DELAY = Duration.ofSeconds(5);
+    private static final Duration MAX_DELAY = Duration.ofMinutes(5);
     private static final Instant NOW = Instant.parse("2026-03-10T09:30:00Z");
 
     @Mock
@@ -53,14 +56,15 @@ class OutboxPublisherTest {
 
     @BeforeEach
     void setUp() {
-        var properties = new OutboxProperties(true, Duration.ofSeconds(1), BATCH_SIZE);
+        var properties = new OutboxProperties(true, Duration.ofSeconds(1), BATCH_SIZE,
+                new OutboxProperties.Retry(INITIAL_DELAY, MAX_DELAY));
         publisher = new OutboxPublisher(outboxRepository, snsClient, new SnsTopic(TOPIC_ARN), properties,
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     @Test
     void publishNextBatch_shouldPublishToTopicWithEventTypeAttribute_whenItemPending() {
-        when(outboxRepository.findBatch(BATCH_SIZE)).thenReturn(List.of(item("a", "OrderPlaced")));
+        when(outboxRepository.findDueBatch(NOW, BATCH_SIZE)).thenReturn(List.of(item("a", "OrderPlaced")));
 
         publisher.publishNextBatch();
 
@@ -75,7 +79,7 @@ class OutboxPublisherTest {
 
     @Test
     void publishNextBatch_shouldDeleteItem_whenPublished() {
-        when(outboxRepository.findBatch(BATCH_SIZE)).thenReturn(List.of(item("a", "OrderPlaced")));
+        when(outboxRepository.findDueBatch(NOW, BATCH_SIZE)).thenReturn(List.of(item("a", "OrderPlaced")));
 
         publisher.publishNextBatch();
 
@@ -84,7 +88,7 @@ class OutboxPublisherTest {
 
     @Test
     void publishNextBatch_shouldReturnTrue_whenFullBatchPublished() {
-        when(outboxRepository.findBatch(BATCH_SIZE))
+        when(outboxRepository.findDueBatch(NOW, BATCH_SIZE))
                 .thenReturn(List.of(item("a", "OrderPlaced"), item("b", "ReportRequested")));
 
         assertThat(publisher.publishNextBatch()).isTrue();
@@ -92,14 +96,14 @@ class OutboxPublisherTest {
 
     @Test
     void publishNextBatch_shouldReturnFalse_whenBatchIsNotFull() {
-        when(outboxRepository.findBatch(BATCH_SIZE)).thenReturn(List.of(item("a", "OrderPlaced")));
+        when(outboxRepository.findDueBatch(NOW, BATCH_SIZE)).thenReturn(List.of(item("a", "OrderPlaced")));
 
         assertThat(publisher.publishNextBatch()).isFalse();
     }
 
     @Test
     void publishNextBatch_shouldReturnFalseAndPublishNothing_whenOutboxEmpty() {
-        when(outboxRepository.findBatch(BATCH_SIZE)).thenReturn(List.of());
+        when(outboxRepository.findDueBatch(NOW, BATCH_SIZE)).thenReturn(List.of());
 
         assertThat(publisher.publishNextBatch()).isFalse();
         verify(snsClient, never()).publish(any(PublishRequest.class));
@@ -108,7 +112,7 @@ class OutboxPublisherTest {
 
     @Test
     void publishNextBatch_shouldStopAtFirstFailure_whenPublishFails() {
-        when(outboxRepository.findBatch(BATCH_SIZE))
+        when(outboxRepository.findDueBatch(NOW, BATCH_SIZE))
                 .thenReturn(List.of(item("a", "OrderPlaced"), item("b", "ReportRequested")));
         when(snsClient.publish(any(PublishRequest.class))).thenThrow(SdkClientException.create("sns down"));
 
@@ -121,7 +125,7 @@ class OutboxPublisherTest {
 
     @Test
     void publishNextBatch_shouldLeaveLaterItemsUntouched_whenEarlierPublishFails() {
-        when(outboxRepository.findBatch(BATCH_SIZE))
+        when(outboxRepository.findDueBatch(NOW, BATCH_SIZE))
                 .thenReturn(List.of(item("a", "OrderPlaced"), item("b", "ReportRequested")));
         when(snsClient.publish(any(PublishRequest.class)))
                 .thenReturn(null)
@@ -136,7 +140,7 @@ class OutboxPublisherTest {
 
     @Test
     void publishNextBatch_shouldNotPublishLaterItems_whenFirstPublishFails() {
-        when(outboxRepository.findBatch(BATCH_SIZE))
+        when(outboxRepository.findDueBatch(NOW, BATCH_SIZE))
                 .thenReturn(List.of(item("a", "OrderPlaced"), item("b", "ReportRequested")));
         when(snsClient.publish(any(PublishRequest.class))).thenThrow(SdkClientException.create("sns down"));
 
@@ -150,7 +154,7 @@ class OutboxPublisherTest {
 
     @Test
     void publishNextBatch_shouldContinueAndReturnTrue_whenDeleteFailsAfterPublish() {
-        when(outboxRepository.findBatch(BATCH_SIZE))
+        when(outboxRepository.findDueBatch(NOW, BATCH_SIZE))
                 .thenReturn(List.of(item("a", "OrderPlaced"), item("b", "ReportRequested")));
         doThrow(SdkClientException.create("dynamo down")).when(outboxRepository).delete("a");
 
@@ -163,7 +167,7 @@ class OutboxPublisherTest {
 
     @Test
     void publishNextBatch_shouldReturnFalse_whenEveryPublishFails() {
-        when(outboxRepository.findBatch(anyInt())).thenReturn(List.of(item("a", "OrderPlaced")));
+        when(outboxRepository.findDueBatch(any(Instant.class), anyInt())).thenReturn(List.of(item("a", "OrderPlaced")));
         when(snsClient.publish(any(PublishRequest.class))).thenThrow(SdkClientException.create("sns down"));
 
         assertThat(publisher.publishNextBatch()).isFalse();
@@ -174,7 +178,7 @@ class OutboxPublisherTest {
     void publishNextBatch_shouldMarkItemFailedAndPublishNext_whenSnsRejectsItPermanently() {
         var rejected = item("a", "OrderPlaced");
         var next = item("b", "ReportRequested");
-        when(outboxRepository.findBatch(BATCH_SIZE)).thenReturn(List.of(rejected, next));
+        when(outboxRepository.findDueBatch(NOW, BATCH_SIZE)).thenReturn(List.of(rejected, next));
         when(snsClient.publish(any(PublishRequest.class)))
                 .thenThrow(snsRefusal(400, "InvalidParameter", "Message too long"))
                 .thenReturn(null);
@@ -193,7 +197,7 @@ class OutboxPublisherTest {
     @MethodSource("transientFailures")
     void publishNextBatch_shouldStopBatchAndKeepItemsPending_whenSnsFailureIsTransient(RuntimeException failure) {
         var first = item("a", "OrderPlaced");
-        when(outboxRepository.findBatch(BATCH_SIZE)).thenReturn(List.of(first, item("b", "ReportRequested")));
+        when(outboxRepository.findDueBatch(NOW, BATCH_SIZE)).thenReturn(List.of(first, item("b", "ReportRequested")));
         when(snsClient.publish(any(PublishRequest.class))).thenThrow(failure);
 
         var hasMore = publisher.publishNextBatch();
@@ -201,13 +205,45 @@ class OutboxPublisherTest {
         verify(snsClient, times(1)).publish(any(PublishRequest.class));
         verify(outboxRepository, never()).markFailed(any());
         verify(outboxRepository, never()).delete(any());
+        verify(outboxRepository).deferRetry(first);
         assertThat(first.getFailedAt()).isNull();
+        assertThat(first.getAttempts()).isEqualTo(1);
+        assertThat(first.getNextAttemptAt()).isEqualTo(NOW.plus(INITIAL_DELAY));
+        assertThat(hasMore).isFalse();
+    }
+
+    @Test
+    void publishNextBatch_shouldDoubleDelayUpToCap_whenPublishKeepsFailing() {
+        var stuck = item("a", "OrderPlaced");
+        when(outboxRepository.findDueBatch(NOW, BATCH_SIZE)).thenReturn(List.of(stuck));
+        when(snsClient.publish(any(PublishRequest.class))).thenThrow(SdkClientException.create("sns down"));
+
+        var delays = IntStream.range(0, 8).mapToObj(attempt -> {
+            publisher.publishNextBatch();
+            return Duration.between(NOW, stuck.getNextAttemptAt());
+        }).toList();
+
+        assertThat(delays).containsExactly(Duration.ofSeconds(5), Duration.ofSeconds(10), Duration.ofSeconds(20),
+                Duration.ofSeconds(40), Duration.ofSeconds(80), Duration.ofSeconds(160), MAX_DELAY, MAX_DELAY);
+        assertThat(stuck.getFailedAt()).isNull();
+    }
+
+    @Test
+    void publishNextBatch_shouldStopBatch_whenStoringRetryStateFails() {
+        when(outboxRepository.findDueBatch(NOW, BATCH_SIZE))
+                .thenReturn(List.of(item("a", "OrderPlaced"), item("b", "ReportRequested")));
+        when(snsClient.publish(any(PublishRequest.class))).thenThrow(SdkClientException.create("sns down"));
+        doThrow(SdkClientException.create("dynamo down")).when(outboxRepository).deferRetry(any());
+
+        var hasMore = publisher.publishNextBatch();
+
+        verify(snsClient, times(1)).publish(any(PublishRequest.class));
         assertThat(hasMore).isFalse();
     }
 
     @Test
     void publishNextBatch_shouldStopBatch_whenMarkingItemFailedFails() {
-        when(outboxRepository.findBatch(BATCH_SIZE))
+        when(outboxRepository.findDueBatch(NOW, BATCH_SIZE))
                 .thenReturn(List.of(item("a", "OrderPlaced"), item("b", "ReportRequested")));
         when(snsClient.publish(any(PublishRequest.class)))
                 .thenThrow(snsRefusal(400, "InvalidParameter", "Message too long"));
@@ -223,9 +259,10 @@ class OutboxPublisherTest {
     @Test
     void publishNextBatch_shouldTruncateFailureReason_whenSnsMessageIsLong() {
         var rejected = item("a", "OrderPlaced");
-        when(outboxRepository.findBatch(BATCH_SIZE)).thenReturn(List.of(rejected));
+        when(outboxRepository.findDueBatch(NOW, BATCH_SIZE)).thenReturn(List.of(rejected));
         when(snsClient.publish(any(PublishRequest.class)))
-                .thenThrow(snsRefusal(400, "InvalidParameter", "x".repeat(2_000)));
+                .thenThrow(snsRefusal(400, "InvalidParameter",
+                        "Invalid parameter: Message too long " + "x".repeat(2_000)));
 
         publisher.publishNextBatch();
 
@@ -241,7 +278,15 @@ class OutboxPublisherTest {
                 Named.of("429 Throttling", snsRefusal(429, "Throttling", "Refused")),
                 Named.of("400 Throttling", snsRefusal(400, "Throttling", "Refused")),
                 Named.of("400 ExpiredToken", snsRefusal(400, "ExpiredToken", "Refused")),
-                Named.of("400 KMSDisabled", snsRefusal(400, "KMSDisabled", "Refused")));
+                Named.of("400 KMSDisabled", snsRefusal(400, "KMSDisabled", "Refused")),
+                Named.of("400 unknown code", snsRefusal(400, "SomethingNew", "Refused")),
+                Named.of("400 IncompleteSignature", snsRefusal(400, "IncompleteSignature", "Refused")),
+                Named.of("400 ValidationError", snsRefusal(400, "ValidationError", "Refused")),
+                Named.of("400 InvalidParameter about TopicArn",
+                        snsRefusal(400, "InvalidParameter", "Invalid parameter: TopicArn")),
+                Named.of("400 InvalidParameter about malformed ARN",
+                        snsRefusal(400, "InvalidParameter", "Invalid parameter: arn:aws:sns:bad is not valid")),
+                Named.of("404 NotFound", snsRefusal(404, "NotFound", "Topic does not exist")));
     }
 
     private static AwsServiceException snsRefusal(int status, String errorCode, String errorMessage) {

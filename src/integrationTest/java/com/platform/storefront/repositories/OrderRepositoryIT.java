@@ -11,6 +11,7 @@ import com.platform.storefront.domain.order.OrderItem;
 import com.platform.storefront.domain.order.OrderStatus;
 import com.platform.storefront.service.exceptions.InvalidCursorException;
 import com.platform.storefront.support.IntegrationTest;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -42,7 +43,7 @@ class OrderRepositoryIT extends IntegrationTest {
         repository.saveWithOutbox(order, event);
 
         assertThat(repository.find(CLIENT_ID, order.getOrderId())).contains(order);
-        assertThat(outboxRepository.findBatch(10)).containsExactly(event);
+        assertThat(outboxRepository.findDueBatch(Instant.now(), 10)).containsExactly(event);
     }
 
     @Test
@@ -60,7 +61,7 @@ class OrderRepositoryIT extends IntegrationTest {
                 .first()
                 .isEqualTo(CONDITIONAL_CHECK_FAILED);
         assertThat(repository.find(CLIENT_ID, first.getOrderId())).contains(first);
-        assertThat(outboxRepository.findBatch(10)).containsExactly(firstEvent);
+        assertThat(outboxRepository.findDueBatch(Instant.now(), 10)).containsExactly(firstEvent);
     }
 
     @Test

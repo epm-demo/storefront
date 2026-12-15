@@ -22,7 +22,7 @@ Spring Boot, DynamoDB, Redis, Cognito JWT. Root package `com.platform.storefront
 
 ## Outbox
 
-The outbox publisher scans, publishes and deletes items; two copies may occasionally publish the same item, which is acceptable because every consumer is idempotent.
+The outbox publisher scans, publishes and deletes items; two copies may occasionally publish the same item, which is acceptable because every consumer is idempotent. Only an item SNS refuses for its own content (an invalid parameter that is not about the topic) is marked failed; every other error keeps it pending with `attempts` and `nextAttemptAt`, backing off from `storefront.outbox.retry.initial-delay` (5s) doubling to `max-delay` (5m). Items without these attributes count as due.
 
 ## Caches
 
@@ -36,7 +36,7 @@ A product is listed only if it has a price of the default price type; the client
 
 ## AWS failures
 
-The sync DynamoDB, SNS and Cognito clients get connection, attempt and call timeouts and a retry count from `storefront.aws.client` (`STOREFRONT_AWS_*`). A network or timeout failure (an `SdkClientException` that is a call or attempt timeout or has an I/O cause) becomes a 503 Problem in `ApiExceptionHandler`; any other client failure is logged at ERROR and answers the generic 500, and service errors from AWS are not mapped. The SQS async client keeps the SDK defaults because of its long poll. The JWKS fetch uses the same connection and attempt timeouts; when it fails, `KeySourceAwareFailureHandler` hands the `RemoteKeySourceException` to `ApiExceptionHandler` for the same 503, and every other token failure stays a 401.
+The sync DynamoDB, SNS and Cognito clients get connection, socket, attempt and call timeouts and a retry count from `storefront.aws.client` (`STOREFRONT_AWS_*`). A network or timeout failure (an `SdkClientException` that is a call or attempt timeout or has an I/O cause) becomes a 503 Problem in `ApiExceptionHandler`; any other client failure is logged at ERROR and answers the generic 500, and service errors from AWS are not mapped. The SQS async client gets a connection timeout and longer queue attempt and call timeouts because of its long poll. The JWKS fetch uses the same connection and attempt timeouts; when it fails, `KeySourceAwareFailureHandler` hands the `RemoteKeySourceException` to `ApiExceptionHandler` for the same 503, and every other token failure stays a 401.
 
 ## DynamoDB tables
 

@@ -2,6 +2,7 @@ package com.platform.storefront.repositories;
 
 import com.platform.storefront.config.DynamoDbProperties;
 import com.platform.storefront.domain.outbox.OutboxItem;
+import java.time.Instant;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
@@ -25,15 +26,20 @@ public class OutboxRepository {
         table().putItem(item);
     }
 
-    public List<OutboxItem> findBatch(int limit) {
+    public List<OutboxItem> findDueBatch(Instant now, int limit) {
         return table().scan(request -> request.filterExpression(UNFAILED))
                 .items()
                 .stream()
+                .filter(item -> item.isDueAt(now))
                 .limit(limit)
                 .toList();
     }
 
     public void markFailed(OutboxItem item) {
+        table().updateItem(item);
+    }
+
+    public void deferRetry(OutboxItem item) {
         table().updateItem(item);
     }
 

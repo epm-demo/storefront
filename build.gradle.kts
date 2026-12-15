@@ -40,6 +40,7 @@ dependencies {
     implementation("io.awspring.cloud:spring-cloud-aws-starter-dynamodb")
     implementation("software.amazon.awssdk:cognitoidentityprovider")
     implementation("software.amazon.awssdk:apache5-client")
+    implementation("software.amazon.awssdk:netty-nio-client")
     implementation("com.github.ben-manes.caffeine:caffeine")
     implementation("com.anthropic:anthropic-java:3.21.0")
     implementation("io.github.resilience4j:resilience4j-circuitbreaker:2.4.0")

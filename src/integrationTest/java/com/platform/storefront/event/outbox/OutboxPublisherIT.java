@@ -14,6 +14,7 @@ import com.platform.storefront.support.DynamoDbTables;
 import com.platform.storefront.support.IntegrationTest;
 import com.platform.storefront.support.MessageBus;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.IntStream;
@@ -123,7 +124,7 @@ class OutboxPublisherIT extends IntegrationTest {
         var hasMore = publisher.publishNextBatch();
 
         assertThat(hasMore).isFalse();
-        assertThat(outboxRepository.findBatch(properties.batchSize())).isEmpty();
+        assertThat(outboxRepository.findDueBatch(Instant.now(), properties.batchSize())).isEmpty();
         assertThat(tables.items(DynamoDbTables.OUTBOX)).hasSize(1);
         assertThat(bus.receiveAll(MessageBus.REPORT_QUEUE)).isEmpty();
     }
@@ -132,7 +133,10 @@ class OutboxPublisherIT extends IntegrationTest {
         var rejection = SnsException.builder()
                 .statusCode(400)
                 .message("Message too long")
-                .awsErrorDetails(AwsErrorDetails.builder().errorCode("InvalidParameter").build())
+                .awsErrorDetails(AwsErrorDetails.builder()
+                        .errorCode("InvalidParameter")
+                        .errorMessage("Message too long")
+                        .build())
                 .build();
         var rejecting = mock(SnsClient.class);
         when(rejecting.publish(any(PublishRequest.class)))

@@ -19,6 +19,8 @@ public class OutboxItem {
     private Instant createdAt;
     private Instant failedAt;
     private String failureReason;
+    private int attempts;
+    private Instant nextAttemptAt;
 
     public OutboxItem(String outboxId, String eventType, String envelope, Instant createdAt) {
         this.outboxId = outboxId;
@@ -32,7 +34,17 @@ public class OutboxItem {
         return outboxId;
     }
 
+    public void deferRetry(Instant nextAttemptAt) {
+        attempts++;
+        this.nextAttemptAt = nextAttemptAt;
+    }
+
+    public boolean isDueAt(Instant now) {
+        return nextAttemptAt == null || !nextAttemptAt.isAfter(now);
+    }
+
     public void markFailed(Instant failedAt, String reason) {
+        attempts++;
         this.failedAt = failedAt;
         failureReason = reason.length() > FAILURE_REASON_MAX_LENGTH
                 ? reason.substring(0, FAILURE_REASON_MAX_LENGTH)

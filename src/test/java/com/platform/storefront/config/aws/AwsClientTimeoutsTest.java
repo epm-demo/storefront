@@ -37,7 +37,7 @@ class AwsClientTimeoutsTest {
 
     @Test
     void applyTo_shouldStopEachAttemptAndRetryOnce_whenServiceNeverAnswers() throws IOException {
-        var client = clientWith(new AwsTimeoutProperties(SHORT, SHORT, LONG, 2));
+        var client = clientWith(properties(SHORT, SHORT, LONG, 2));
         var started = System.nanoTime();
 
         assertThatThrownBy(client::listTables).isInstanceOf(ApiCallAttemptTimeoutException.class);
@@ -48,13 +48,27 @@ class AwsClientTimeoutsTest {
 
     @Test
     void applyTo_shouldStopWholeCall_whenCallTimeoutIsShorterThanAttempts() throws IOException {
-        var client = clientWith(new AwsTimeoutProperties(SHORT, LONG, SHORT, 3));
+        var client = clientWith(properties(SHORT, LONG, SHORT, 3));
         var started = System.nanoTime();
 
         assertThatThrownBy(client::listTables).isInstanceOf(ApiCallTimeoutException.class);
 
         assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(3));
         assertThat(server.connectionsMade()).isEqualTo(1);
+    }
+
+    @Test
+    void applyTo_shouldFailOnSocketTimeout_whenServiceAcceptsButNeverAnswers() throws IOException {
+        var client = clientWith(new AwsTimeoutProperties(LONG, SHORT, LONG, LONG, 1, LONG, LONG));
+        var started = System.nanoTime();
+
+        assertThatThrownBy(client::listTables).hasRootCauseInstanceOf(SocketTimeoutException.class);
+
+        assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(3));
+    }
+
+    private static AwsTimeoutProperties properties(Duration connection, Duration attempt, Duration call, int attempts) {
+        return new AwsTimeoutProperties(connection, LONG, attempt, call, attempts, LONG, LONG);
     }
 
     private DynamoDbClient clientWith(AwsTimeoutProperties properties) {
