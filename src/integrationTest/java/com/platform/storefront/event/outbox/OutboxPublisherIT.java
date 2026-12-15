@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import com.platform.storefront.config.OutboxProperties;
 import com.platform.storefront.config.messaging.SnsTopic;
+import com.platform.storefront.domain.outbox.OutboxItem;
 import com.platform.storefront.repositories.OutboxRepository;
 import com.platform.storefront.support.DynamoDbTables;
 import com.platform.storefront.support.IntegrationTest;
@@ -19,6 +20,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -29,6 +31,7 @@ import software.amazon.awssdk.services.sns.SnsClient;
 import software.amazon.awssdk.services.sns.model.PublishRequest;
 import software.amazon.awssdk.services.sns.model.SnsException;
 import software.amazon.awssdk.services.sqs.model.Message;
+import tools.jackson.databind.json.JsonMapper;
 
 class OutboxPublisherIT extends IntegrationTest {
 
@@ -152,6 +155,28 @@ class OutboxPublisherIT extends IntegrationTest {
         assertThat(captor.getAllValues())
                 .extracting(request -> request.messageAttributes().get("traceparent").stringValue())
                 .containsExactly(TRACEPARENT, TRACEPARENT);
+    }
+
+    @Test
+    void publishNextBatch_shouldDeliverSameEventId_whenFirstPublishFailedAndItemWasRetried() {
+        var eventId = UUID.randomUUID().toString();
+        var item = new OutboxItem(UUID.randomUUID().toString(), REPORT_REQUESTED,
+                "{\"eventId\":\"" + eventId + "\",\"eventType\":\"" + REPORT_REQUESTED + "\"}",
+                Instant.parse("2026-01-15T10:00:00Z"));
+        outboxRepository.save(item);
+        var failingOnce = failingFirstPublish();
+        new OutboxPublisher(outboxRepository, failingOnce, new SnsTopic(bus.topicArn()), properties, clock)
+                .publishNextBatch();
+        var afterBackoff = Clock.offset(clock, properties.retry().maxDelay().multipliedBy(2));
+
+        new OutboxPublisher(outboxRepository, failingOnce, new SnsTopic(bus.topicArn()), properties, afterBackoff)
+                .publishNextBatch();
+
+        assertThat(awaitMessages(MessageBus.REPORT_QUEUE))
+                .singleElement()
+                .satisfies(message -> assertThat(
+                        JsonMapper.builder().build().readTree(message.body()).get("eventId").asString())
+                        .isEqualTo(eventId));
     }
 
     @Test

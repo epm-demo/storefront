@@ -36,6 +36,7 @@ import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.services.sns.SnsClient;
 import software.amazon.awssdk.services.sns.model.PublishRequest;
 import software.amazon.awssdk.services.sns.model.SnsException;
+import tools.jackson.databind.json.JsonMapper;
 
 @ExtendWith(MockitoExtension.class)
 class OutboxPublisherTest {
@@ -47,6 +48,11 @@ class OutboxPublisherTest {
     private static final Instant NOW = Instant.parse("2026-03-10T09:30:00Z");
     private static final String TRACEPARENT = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
     private static final String TRACEPARENT_ATTRIBUTE = "traceparent";
+    private static final String EVENT_ID = "6f1c2d3e-8a4b-4c5d-9e0f-1a2b3c4d5e6f";
+    private static final String ENVELOPE_WITH_EVENT_ID = "{\"eventId\":\"" + EVENT_ID
+            + "\",\"eventType\":\"OrderPlaced\"}";
+
+    private final JsonMapper jsonMapper = JsonMapper.builder().build();
 
     @Mock
     private OutboxRepository outboxRepository;
@@ -307,6 +313,46 @@ class OutboxPublisherTest {
         assertThat(captor.getAllValues())
                 .extracting(request -> request.messageAttributes().get(TRACEPARENT_ATTRIBUTE).stringValue())
                 .containsExactly(TRACEPARENT, TRACEPARENT, TRACEPARENT);
+    }
+
+    @Test
+    void publishNextBatch_shouldResendSameEventId_whenFirstPublishFails() {
+        var pending = itemWithEventId("a");
+        when(outboxRepository.findDueBatch(NOW, BATCH_SIZE)).thenReturn(List.of(pending));
+        when(snsClient.publish(any(PublishRequest.class)))
+                .thenThrow(SdkClientException.create("sns down"))
+                .thenReturn(null);
+
+        IntStream.range(0, 2).forEach(attempt -> publisher.publishNextBatch());
+
+        assertThat(publishedRequests(2)).extracting(PublishRequest::message).containsOnly(ENVELOPE_WITH_EVENT_ID);
+        assertThat(publishedRequests(2)).extracting(this::eventIdOf).containsExactly(EVENT_ID, EVENT_ID);
+    }
+
+    @Test
+    void publishNextBatch_shouldResendSameEventId_whenDeleteFailsAfterPublish() {
+        var pending = itemWithEventId("a");
+        when(outboxRepository.findDueBatch(NOW, BATCH_SIZE)).thenReturn(List.of(pending));
+        doThrow(SdkClientException.create("dynamo down")).doNothing().when(outboxRepository).delete("a");
+
+        IntStream.range(0, 2).forEach(attempt -> publisher.publishNextBatch());
+
+        assertThat(publishedRequests(2)).extracting(PublishRequest::message).containsOnly(ENVELOPE_WITH_EVENT_ID);
+        assertThat(publishedRequests(2)).extracting(this::eventIdOf).containsExactly(EVENT_ID, EVENT_ID);
+    }
+
+    private List<PublishRequest> publishedRequests(int expectedCount) {
+        var captor = ArgumentCaptor.forClass(PublishRequest.class);
+        verify(snsClient, times(expectedCount)).publish(captor.capture());
+        return captor.getAllValues();
+    }
+
+    private String eventIdOf(PublishRequest request) {
+        return jsonMapper.readTree(request.message()).get("eventId").asString();
+    }
+
+    private static OutboxItem itemWithEventId(String id) {
+        return new OutboxItem(id, "OrderPlaced", ENVELOPE_WITH_EVENT_ID, Instant.EPOCH);
     }
 
     private PublishRequest singlePublishedRequest() {
