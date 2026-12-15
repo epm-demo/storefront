@@ -98,7 +98,7 @@ tasks.compileJava {
 
 jib {
     from {
-        image = "eclipse-temurin:21-jre"
+        image = "eclipse-temurin:21-jdk"
     }
     to {
         image = "storefront"
