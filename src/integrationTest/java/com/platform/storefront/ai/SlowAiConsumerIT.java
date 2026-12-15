@@ -52,7 +52,9 @@ class SlowAiConsumerIT extends IntegrationTest {
 
     private static final int SLOTS = 2;
     private static final int PRODUCT_EVENTS = 4;
-    private static final Duration HOLD_PROOF_VISIBILITY = Duration.ofSeconds(6);
+    private static final Duration LONGEST_HOLD = QUEUE_SETTLE_TIMEOUT.multipliedBy(2);
+    private static final int RECEIVES_UNTIL_SAVED = (int) LONGEST_HOLD.dividedBy(MessageBus.VISIBILITY_TIMEOUT) + 2;
+    private static final int MAX_RECEIVE_COUNT = RECEIVES_UNTIL_SAVED * 2;
     private static final String EMAIL = "slow.ai.store@example.com";
     private static final String ANSWER = "{\"storefrontName\":\"Held product\",\"description\":\"Held description.\","
             + "\"parentDirectoryId\":\"0\",\"newFolderPath\":\"Folder %d\"}";
@@ -93,13 +95,13 @@ class SlowAiConsumerIT extends IntegrationTest {
     private final AtomicInteger maxInsideModel = new AtomicInteger();
 
     @BeforeEach
-    void keepHeldMessagesInvisibleUntilRelease() {
-        bus.setVisibilityTimeout(MessageBus.STOREFRONT_QUEUE, HOLD_PROOF_VISIBILITY);
+    void keepRejectedMessagesOutOfDeadLetterQueueUntilRelease() {
+        bus.setMaxReceiveCount(MessageBus.STOREFRONT_QUEUE, MAX_RECEIVE_COUNT);
     }
 
     @AfterEach
-    void restoreQueueVisibility() {
-        bus.resetVisibilityTimeout(MessageBus.STOREFRONT_QUEUE);
+    void restoreMaxReceiveCount() {
+        bus.resetMaxReceiveCount(MessageBus.STOREFRONT_QUEUE);
     }
 
     @BeforeEach
