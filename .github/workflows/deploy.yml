@@ -58,21 +58,22 @@ jobs:
             --query 'services[0].taskDefinition' --output text)
           if aws ecs describe-task-definition --task-definition "$current" --query taskDefinition \
             | jq -e --arg image "${IMAGE}:${TAG}" 'any(.containerDefinitions[]; .image == $image)' >/dev/null; then
-            echo "::notice::$ECS_SERVICE already runs ${TAG} ($current); nothing to roll out"
-            exit 0
+            echo "::notice::$ECS_SERVICE already uses ${TAG} ($current); verifying its rollout"
+            revision=$current
+          else
+            aws ecs describe-task-definition --task-definition "$current" --query taskDefinition \
+              | jq --arg repo "$IMAGE" --arg image "${IMAGE}:${TAG}" '
+                  .containerDefinitions |= map(if (.image | startswith($repo + ":")) then .image = $image else . end)
+                  | del(.taskDefinitionArn, .revision, .status, .requiresAttributes, .compatibilities, .registeredAt, .registeredBy)' \
+              > task-definition.json
+            if ! jq -e --arg image "${IMAGE}:${TAG}" 'any(.containerDefinitions[]; .image == $image)' task-definition.json >/dev/null; then
+              echo "::error::No container in $current uses an image from $IMAGE"
+              exit 1
+            fi
+            revision=$(aws ecs register-task-definition --cli-input-json file://task-definition.json \
+              --query 'taskDefinition.taskDefinitionArn' --output text)
+            aws ecs update-service --cluster "$ECS_CLUSTER" --service "$ECS_SERVICE" --task-definition "$revision"
           fi
-          aws ecs describe-task-definition --task-definition "$current" --query taskDefinition \
-            | jq --arg repo "$IMAGE" --arg image "${IMAGE}:${TAG}" '
-                .containerDefinitions |= map(if (.image | startswith($repo + ":")) then .image = $image else . end)
-                | del(.taskDefinitionArn, .revision, .status, .requiresAttributes, .compatibilities, .registeredAt, .registeredBy)' \
-            > task-definition.json
-          if ! jq -e --arg image "${IMAGE}:${TAG}" 'any(.containerDefinitions[]; .image == $image)' task-definition.json >/dev/null; then
-            echo "::error::No container in $current uses an image from $IMAGE"
-            exit 1
-          fi
-          revision=$(aws ecs register-task-definition --cli-input-json file://task-definition.json \
-            --query 'taskDefinition.taskDefinitionArn' --output text)
-          aws ecs update-service --cluster "$ECS_CLUSTER" --service "$ECS_SERVICE" --task-definition "$revision"
           aws ecs wait services-stable --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE"
           primary_deployment=$(aws ecs describe-services --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE" \
             --query 'services[0].deployments[?status==`PRIMARY`] | [0].[taskDefinition, rolloutState]' --output text)
@@ -81,7 +82,7 @@ jobs:
             echo "::error::Deployment rolled back by the circuit breaker: the service runs $primary ($rollout), not $revision"
             exit 1
           fi
-      - name: Record the image tag the service runs
+      - name: Record the image tag the service runs healthy
         if: always() && steps.credentials.outcome == 'success' && vars.IMAGE_TAG_PARAMETER != ''
         env:
           ECS_CLUSTER: ${{ vars.ECS_CLUSTER }}
@@ -89,12 +90,11 @@ jobs:
           REPOSITORY: ${{ vars.ECR_REPOSITORY }}
           IMAGE_TAG_PARAMETER: ${{ vars.IMAGE_TAG_PARAMETER }}
         run: |
-          running=$(aws ecs describe-services --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE" --query 'services[0].deployments' \
-            | jq -r '(map(select(.status == "PRIMARY" and .rolloutState == "COMPLETED")) + map(select(.status == "ACTIVE"))
-                      + map(select(.status == "PRIMARY"))) | first | .taskDefinition // ""')
-          if [ -z "$running" ]; then
-            echo "::error::$ECS_SERVICE has no deployment to read the image tag from"
-            exit 1
+          running=$(aws ecs describe-services --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE" \
+            --query 'services[0].deployments[?status==`PRIMARY` && rolloutState==`COMPLETED`] | [0].taskDefinition' --output text)
+          if [ "$running" = "None" ] || [ -z "$running" ]; then
+            echo "::warning::$ECS_SERVICE has no completed rollout, so $IMAGE_TAG_PARAMETER keeps its last healthy tag"
+            exit 0
           fi
           image=$(aws ecs describe-task-definition --task-definition "$running" \
             | jq -r --arg repo "/${REPOSITORY}:" '[.taskDefinition.containerDefinitions[].image | select(contains($repo))] | first // ""')

@@ -92,7 +92,7 @@ resource "aws_ecs_service" "service" {
   deployment_minimum_healthy_percent = 100
   deployment_maximum_percent         = 200
   health_check_grace_period_seconds  = 300
-  wait_for_steady_state              = true
+  wait_for_steady_state              = false
 
   capacity_provider_strategy {
     capacity_provider = "FARGATE_SPOT"
