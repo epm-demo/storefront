@@ -31,20 +31,39 @@ jobs:
         uses: aws-actions/amazon-ecr-login@v2
       - name: Push tested image
         env:
+          REPOSITORY: ${{ vars.ECR_REPOSITORY }}
           IMAGE: ${{ steps.ecr.outputs.registry }}/${{ vars.ECR_REPOSITORY }}
           TAG: ${{ github.sha }}
         run: |
-          docker load --input jib-image.tar
-          docker tag storefront:ci "${IMAGE}:${TAG}"
-          docker tag storefront:ci "${IMAGE}:latest"
-          docker push "${IMAGE}:${TAG}"
-          docker push "${IMAGE}:latest"
-      - name: Update ECS service
+          if found=$(aws ecr describe-images --repository-name "$REPOSITORY" --image-ids imageTag="$TAG" 2>&1); then
+            echo "::notice::${REPOSITORY}:${TAG} is already in ECR; tags are immutable, so it is not pushed again"
+          elif grep -q ImageNotFoundException <<<"$found"; then
+            docker load --input jib-image.tar
+            docker tag storefront:ci "${IMAGE}:${TAG}"
+            docker push "${IMAGE}:${TAG}"
+          else
+            echo "$found"
+            exit 1
+          fi
+      - name: Point the ECS service at the pushed image
         env:
           ECS_CLUSTER: ${{ vars.ECS_CLUSTER }}
           ECS_SERVICE: ${{ vars.ECS_SERVICE }}
+          IMAGE: ${{ steps.ecr.outputs.registry }}/${{ vars.ECR_REPOSITORY }}
+          TAG: ${{ github.sha }}
         run: |
-          aws ecs update-service \
-            --cluster "$ECS_CLUSTER" \
-            --service "$ECS_SERVICE" \
-            --force-new-deployment
+          current=$(aws ecs describe-services --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE" \
+            --query 'services[0].taskDefinition' --output text)
+          aws ecs describe-task-definition --task-definition "$current" --query taskDefinition \
+            | jq --arg repo "$IMAGE" --arg image "${IMAGE}:${TAG}" '
+                .containerDefinitions |= map(if (.image | startswith($repo + ":")) then .image = $image else . end)
+                | del(.taskDefinitionArn, .revision, .status, .requiresAttributes, .compatibilities, .registeredAt, .registeredBy)' \
+            > task-definition.json
+          if ! jq -e --arg image "${IMAGE}:${TAG}" 'any(.containerDefinitions[]; .image == $image)' task-definition.json >/dev/null; then
+            echo "::error::No container in $current uses an image from $IMAGE"
+            exit 1
+          fi
+          revision=$(aws ecs register-task-definition --cli-input-json file://task-definition.json \
+            --query 'taskDefinition.taskDefinitionArn' --output text)
+          aws ecs update-service --cluster "$ECS_CLUSTER" --service "$ECS_SERVICE" --task-definition "$revision"
+          aws ecs wait services-stable --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE"
