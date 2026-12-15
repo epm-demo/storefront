@@ -51,7 +51,7 @@ class ClaudeClientConfig {
                 .failureRateThreshold(settings.failureRateThreshold())
                 .waitDurationInOpenState(settings.waitInOpenState())
                 .permittedNumberOfCallsInHalfOpenState(settings.halfOpenCalls())
-                .ignoreExceptions(BulkheadFullException.class)
+                .ignoreExceptions(BulkheadFullException.class, InvalidPlacementAnswerException.class)
                 .build();
         return CircuitBreaker.of(RESILIENCE_NAME, config);
     }
@@ -81,7 +81,6 @@ class ClaudeClientConfig {
         return failure instanceof RateLimitException
                 || failure instanceof InternalServerException
                 || failure instanceof RequestTimeoutException
-                || failure instanceof AnthropicIoException
-                || failure instanceof InvalidPlacementAnswerException;
+                || failure instanceof AnthropicIoException;
     }
 }

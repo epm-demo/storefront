@@ -183,42 +183,37 @@ class ClaudeProductPlacementAdvisorTest {
     }
 
     @Test
-    void advise_shouldRetryOnce_whenFirstAnswerIsInvalid() {
+    void advise_shouldNotRetry_whenFirstAnswerIsInvalid() {
         whenModelAnswers(answer(INVALID_ANSWER), answer(VALID_ANSWER));
 
-        var placement = advisor.advise(request);
-
-        assertThat(placement.description()).isEqualTo("A juice.");
-        verifyModelCalls(2);
+        assertThatThrownBy(() -> advisor.advise(request)).isInstanceOf(ProductPlacementException.class);
+        verifyModelCalls(1);
     }
 
     @Test
-    void advise_shouldRetryOnce_whenFirstAnswerIsNotJson() {
+    void advise_shouldNotRetry_whenFirstAnswerIsNotJson() {
         whenModelAnswers(answer("Orange juice goes into folder 2"), answer(VALID_ANSWER));
 
-        var placement = advisor.advise(request);
-
-        assertThat(placement.storefrontName()).isEqualTo("Orange juice");
-        verifyModelCalls(2);
+        assertThatThrownBy(() -> advisor.advise(request)).isInstanceOf(ProductPlacementException.class);
+        verifyModelCalls(1);
     }
 
     @Test
-    void advise_shouldFailWithInvalidAnswerCause_whenModelKeepsAnsweringWithoutJson() {
+    void advise_shouldFailWithInvalidAnswerCause_whenModelAnswersWithoutJson() {
         whenModelAnswers(answer("not json"));
 
         assertThatThrownBy(() -> advisor.advise(request))
                 .isInstanceOf(ProductPlacementException.class)
-                .hasMessageContaining("2 attempt")
+                .hasMessageContaining("1 attempt")
                 .hasCauseInstanceOf(InvalidPlacementAnswerException.class);
     }
 
     @Test
-    void advise_shouldRetryOnce_whenModelReturnsNoText() {
+    void advise_shouldNotRetry_whenModelReturnsNoText() {
         whenModelAnswers(ClaudeMessages.emptyAnswer(), answer(VALID_ANSWER));
 
-        advisor.advise(request);
-
-        verifyModelCalls(2);
+        assertThatThrownBy(() -> advisor.advise(request)).isInstanceOf(ProductPlacementException.class);
+        verifyModelCalls(1);
     }
 
     @Test
@@ -232,11 +227,16 @@ class ClaudeProductPlacementAdvisorTest {
     }
 
     @Test
-    void advise_shouldThrowAfterTwoAttempts_whenModelKeepsAnsweringInvalidly() {
+    void advise_shouldKeepCircuitBreakerClosed_whenManyAnswersAreInvalid() {
         whenModelAnswers(answer(INVALID_ANSWER));
 
-        assertThatThrownBy(() -> advisor.advise(request)).isInstanceOf(ProductPlacementException.class);
-        verifyModelCalls(2);
+        IntStream.range(0, 20)
+                .forEach(call -> assertThatThrownBy(() -> advisor.advise(request))
+                        .isInstanceOf(ProductPlacementException.class));
+
+        assertThat(circuitBreaker.getMetrics().getNumberOfFailedCalls()).isZero();
+        assertThat(circuitBreaker.getState()).isEqualTo(CircuitBreaker.State.CLOSED);
+        verifyModelCalls(20);
     }
 
     @Test
@@ -526,7 +526,6 @@ class ClaudeProductPlacementAdvisorTest {
                 arguments(outcome("rate limited", stub -> stub.thenThrow(apiError(429, SECRET))), 2),
                 arguments(outcome("client error", stub -> stub.thenThrow(apiError(400, SECRET))), 1),
                 arguments(outcome("transport failure", stub -> stub.thenThrow(new AnthropicIoException("boom"))), 2),
-                arguments(outcome("invalid answer", stub -> stub.thenReturn(answer(INVALID_ANSWER))), 2),
                 arguments(outcome("refusal", stub -> stub.thenReturn(stoppedWith(ClaudeMessages.REFUSAL))), 1));
     }
 

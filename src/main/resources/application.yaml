@@ -41,9 +41,12 @@ storefront:
     queue-name: ${STOREFRONT_QUEUE_NAME:storefront}
     client:
       connection-timeout: ${STOREFRONT_AWS_CONNECTION_TIMEOUT:2s}
+      socket-timeout: ${STOREFRONT_AWS_SOCKET_TIMEOUT:2s}
       api-call-attempt-timeout: ${STOREFRONT_AWS_API_CALL_ATTEMPT_TIMEOUT:2s}
       api-call-timeout: ${STOREFRONT_AWS_API_CALL_TIMEOUT:5s}
       max-attempts: ${STOREFRONT_AWS_MAX_ATTEMPTS:2}
+      queue-api-call-attempt-timeout: ${STOREFRONT_AWS_QUEUE_API_CALL_ATTEMPT_TIMEOUT:30s}
+      queue-api-call-timeout: ${STOREFRONT_AWS_QUEUE_API_CALL_TIMEOUT:60s}
   dynamodb:
     tables:
       folders: ${STOREFRONT_TABLE_FOLDERS:storefront-folders}
@@ -55,11 +58,14 @@ storefront:
     issuer-uri: ${STOREFRONT_JWT_ISSUER_URI}
     jwk-set-uri: ${STOREFRONT_JWT_JWK_SET_URI}
   cognito:
-    user-pool-id: ${STOREFRONT_COGNITO_USER_POOL_ID}
+    user-pool-id: ${STOREFRONT_COGNITO_USER_POOL_ID:}
   outbox:
     enabled: ${STOREFRONT_OUTBOX_ENABLED:true}
     poll-interval: ${STOREFRONT_OUTBOX_POLL_INTERVAL:1s}
     batch-size: ${STOREFRONT_OUTBOX_BATCH_SIZE:25}
+    retry:
+      initial-delay: ${STOREFRONT_OUTBOX_RETRY_INITIAL_DELAY:5s}
+      max-delay: ${STOREFRONT_OUTBOX_RETRY_MAX_DELAY:5m}
   consumer:
     enabled: ${STOREFRONT_CONSUMER_ENABLED:true}
   cache:

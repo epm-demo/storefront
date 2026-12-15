@@ -10,6 +10,9 @@ import org.springframework.validation.annotation.Validated;
 @ConfigurationProperties("storefront.aws.client")
 public record AwsTimeoutProperties(
         @NotNull Duration connectionTimeout,
+        @NotNull Duration socketTimeout,
         @NotNull Duration apiCallAttemptTimeout,
         @NotNull Duration apiCallTimeout,
-        @Positive int maxAttempts) {}
+        @Positive int maxAttempts,
+        @NotNull Duration queueApiCallAttemptTimeout,
+        @NotNull Duration queueApiCallTimeout) {}
