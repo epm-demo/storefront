@@ -22,9 +22,10 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: container-image
-      - uses: aws-actions/configure-aws-credentials@v6
+      - id: credentials
+        uses: aws-actions/configure-aws-credentials@v6
         with:
-          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
           mask-aws-account-id: true
       - name: Log in to ECR
@@ -55,6 +56,11 @@ jobs:
         run: |
           current=$(aws ecs describe-services --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE" \
             --query 'services[0].taskDefinition' --output text)
+          if aws ecs describe-task-definition --task-definition "$current" --query taskDefinition \
+            | jq -e --arg image "${IMAGE}:${TAG}" 'any(.containerDefinitions[]; .image == $image)' >/dev/null; then
+            echo "::notice::$ECS_SERVICE already runs ${TAG} ($current); nothing to roll out"
+            exit 0
+          fi
           aws ecs describe-task-definition --task-definition "$current" --query taskDefinition \
             | jq --arg repo "$IMAGE" --arg image "${IMAGE}:${TAG}" '
                 .containerDefinitions |= map(if (.image | startswith($repo + ":")) then .image = $image else . end)
@@ -75,9 +81,26 @@ jobs:
             echo "::error::Deployment rolled back by the circuit breaker: the service runs $primary ($rollout), not $revision"
             exit 1
           fi
-      - name: Record the deployed image tag
-        if: vars.IMAGE_TAG_PARAMETER != ''
+      - name: Record the image tag the service runs
+        if: always() && steps.credentials.outcome == 'success' && vars.IMAGE_TAG_PARAMETER != ''
         env:
+          ECS_CLUSTER: ${{ vars.ECS_CLUSTER }}
+          ECS_SERVICE: ${{ vars.ECS_SERVICE }}
+          REPOSITORY: ${{ vars.ECR_REPOSITORY }}
           IMAGE_TAG_PARAMETER: ${{ vars.IMAGE_TAG_PARAMETER }}
-          TAG: ${{ github.sha }}
-        run: aws ssm put-parameter --name "$IMAGE_TAG_PARAMETER" --type String --value "$TAG" --overwrite
+        run: |
+          running=$(aws ecs describe-services --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE" --query 'services[0].deployments' \
+            | jq -r '(map(select(.status == "PRIMARY" and .rolloutState == "COMPLETED")) + map(select(.status == "ACTIVE"))
+                      + map(select(.status == "PRIMARY"))) | first | .taskDefinition // ""')
+          if [ -z "$running" ]; then
+            echo "::error::$ECS_SERVICE has no deployment to read the image tag from"
+            exit 1
+          fi
+          image=$(aws ecs describe-task-definition --task-definition "$running" \
+            | jq -r --arg repo "/${REPOSITORY}:" '[.taskDefinition.containerDefinitions[].image | select(contains($repo))] | first // ""')
+          if [ -z "$image" ]; then
+            echo "::error::No container in $running uses an image from $REPOSITORY"
+            exit 1
+          fi
+          aws ssm put-parameter --name "$IMAGE_TAG_PARAMETER" --type String --value "${image##*:}" --overwrite
+          echo "::notice::$IMAGE_TAG_PARAMETER = ${image##*:} ($running)"

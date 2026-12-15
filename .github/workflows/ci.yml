@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' && format('release-develop-{0}', github.repository) || format('ci-{0}', github.run_id) }}
+  cancel-in-progress: false
+
 jobs:
   build:
     concurrency:
@@ -62,21 +66,27 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
     outputs:
       changed: ${{ steps.diff.outputs.changed }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - name: Compare the pushed commits
+      - name: Compare with the last successful release
         id: diff
         env:
-          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          if ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
-            echo "::notice::No previous commit to compare with, so Terraform is applied"
+          released=$(gh run list --workflow ci.yml --branch develop --event push --status success --limit 1 \
+            --json headSha --jq '.[0].headSha // ""')
+          if [ -z "$released" ] || ! git cat-file -e "${released}^{commit}" 2>/dev/null; then
+            echo "::notice::No successful release to compare with, so Terraform is applied"
             changed=true
-          elif git diff --quiet "$BEFORE" "$GITHUB_SHA" -- terraform .github/workflows/terraform.yml; then
+          elif git diff --quiet "$released" "$GITHUB_SHA" -- terraform .github/workflows/terraform.yml; then
             changed=false
           else
             changed=true
@@ -90,6 +100,7 @@ jobs:
     uses: ./.github/workflows/terraform.yml
     with:
       initial-image-tag: ${{ github.sha }}
+    secrets: inherit
     permissions:
       contents: read
       id-token: write
@@ -104,6 +115,7 @@ jobs:
     uses: ./.github/workflows/deploy.yml
     with:
       environment: development
+    secrets: inherit
     permissions:
       id-token: write
 

@@ -1,7 +1,7 @@
 # Plans terraform/ on pull requests with the read-only plan role. ci.yml calls the
 # apply job after push-image on merges to develop that change terraform/ or this file;
-# workflow_dispatch on develop re-applies. Role ARNs come from the repository variables
-# AWS_TF_PLAN_ROLE_ARN and AWS_TF_APPLY_ROLE_ARN.
+# workflow_dispatch on develop re-applies. Role ARNs come from the repository secrets
+# AWS_TF_PLAN_ROLE_ARN and AWS_TF_APPLY_ROLE_ARN, so the account id never reaches the public logs.
 name: Terraform
 
 on:
@@ -49,7 +49,7 @@ jobs:
         run: terraform fmt -check -recursive
       - uses: aws-actions/configure-aws-credentials@v6
         with:
-          role-to-assume: ${{ vars.AWS_TF_PLAN_ROLE_ARN }}
+          role-to-assume: ${{ secrets.AWS_TF_PLAN_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
           mask-aws-account-id: true
       - name: Initialise
@@ -70,7 +70,7 @@ jobs:
       contents: read
       id-token: write
     concurrency:
-      group: terraform-apply-${{ github.repository }}
+      group: ${{ github.event_name == 'workflow_dispatch' && format('release-develop-{0}', github.repository) || format('terraform-apply-{0}', github.repository) }}
       cancel-in-progress: false
     defaults:
       run:
@@ -83,7 +83,7 @@ jobs:
           terraform_wrapper: false
       - uses: aws-actions/configure-aws-credentials@v6
         with:
-          role-to-assume: ${{ vars.AWS_TF_APPLY_ROLE_ARN }}
+          role-to-assume: ${{ secrets.AWS_TF_APPLY_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
           mask-aws-account-id: true
       - name: Initialise
