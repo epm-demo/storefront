@@ -26,6 +26,7 @@ jobs:
         with:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
+          mask-aws-account-id: true
       - name: Log in to ECR
         id: ecr
         uses: aws-actions/amazon-ecr-login@v2
@@ -67,3 +68,16 @@ jobs:
             --query 'taskDefinition.taskDefinitionArn' --output text)
           aws ecs update-service --cluster "$ECS_CLUSTER" --service "$ECS_SERVICE" --task-definition "$revision"
           aws ecs wait services-stable --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE"
+          primary_deployment=$(aws ecs describe-services --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE" \
+            --query 'services[0].deployments[?status==`PRIMARY`] | [0].[taskDefinition, rolloutState]' --output text)
+          read -r primary rollout <<<"$primary_deployment"
+          if [ "$primary" != "$revision" ] || [ "$rollout" != "COMPLETED" ]; then
+            echo "::error::Deployment rolled back by the circuit breaker: the service runs $primary ($rollout), not $revision"
+            exit 1
+          fi
+      - name: Record the deployed image tag
+        if: vars.IMAGE_TAG_PARAMETER != ''
+        env:
+          IMAGE_TAG_PARAMETER: ${{ vars.IMAGE_TAG_PARAMETER }}
+          TAG: ${{ github.sha }}
+        run: aws ssm put-parameter --name "$IMAGE_TAG_PARAMETER" --type String --value "$TAG" --overwrite

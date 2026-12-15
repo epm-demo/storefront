@@ -1,0 +1,94 @@
+# Plans terraform/ on pull requests with the read-only plan role. ci.yml calls the
+# apply job after push-image on merges to develop that change terraform/ or this file;
+# workflow_dispatch on develop re-applies. Role ARNs come from the repository variables
+# AWS_TF_PLAN_ROLE_ARN and AWS_TF_APPLY_ROLE_ARN.
+name: Terraform
+
+on:
+  pull_request:
+    paths:
+      - terraform/**
+      - .github/workflows/terraform.yml
+  workflow_call:
+    inputs:
+      initial-image-tag:
+        description: Image tag the service starts on if the first apply creates it; later applies keep the tag deploy.yml recorded
+        required: true
+        type: string
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TF_IN_AUTOMATION: 'true'
+  TF_INPUT: 'false'
+
+jobs:
+  plan:
+    name: Terraform plan
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: terraform-plan-${{ github.ref }}
+      cancel-in-progress: true
+    defaults:
+      run:
+        working-directory: terraform
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+      - name: Check formatting
+        run: terraform fmt -check -recursive
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_TF_PLAN_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          mask-aws-account-id: true
+      - name: Initialise
+        run: terraform init
+      - name: Validate
+        run: terraform validate
+      - name: Plan
+        env:
+          INITIAL_IMAGE_TAG: ${{ github.event.pull_request.head.sha }}
+        run: terraform plan -lock=false -var "initial_image_tag=${INITIAL_IMAGE_TAG}"
+
+  apply:
+    name: Terraform apply
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: terraform-apply-${{ github.repository }}
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: terraform
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_TF_APPLY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          mask-aws-account-id: true
+      - name: Initialise
+        run: terraform init
+      - name: Apply
+        env:
+          INITIAL_IMAGE_TAG: ${{ inputs.initial-image-tag || github.sha }}
+        run: terraform apply -auto-approve -lock-timeout=5m -var "initial_image_tag=${INITIAL_IMAGE_TAG}"
