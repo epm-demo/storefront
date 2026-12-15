@@ -42,14 +42,20 @@ jobs:
         uses: aws-actions/amazon-ecr-login@v2
       - name: Push tested image
         env:
+          REPOSITORY: ${{ vars.ECR_REPOSITORY }}
           IMAGE: ${{ steps.ecr.outputs.registry }}/${{ vars.ECR_REPOSITORY }}
           TAG: ${{ github.sha }}
         run: |
-          docker load --input jib-image.tar
-          docker tag storefront:ci "${IMAGE}:${TAG}"
-          docker tag storefront:ci "${IMAGE}:latest"
-          docker push "${IMAGE}:${TAG}"
-          docker push "${IMAGE}:latest"
+          if found=$(aws ecr describe-images --repository-name "$REPOSITORY" --image-ids imageTag="$TAG" 2>&1); then
+            echo "::notice::${REPOSITORY}:${TAG} is already in ECR; tags are immutable, so it is not pushed again"
+          elif grep -q ImageNotFoundException <<<"$found"; then
+            docker load --input jib-image.tar
+            docker tag storefront:ci "${IMAGE}:${TAG}"
+            docker push "${IMAGE}:${TAG}"
+          else
+            echo "$found"
+            exit 1
+          fi
 
   deploy-dev:
     name: Deploy to development (disabled until the development environment exists)
