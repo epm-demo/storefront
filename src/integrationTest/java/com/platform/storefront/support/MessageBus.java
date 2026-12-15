@@ -20,6 +20,7 @@ public final class MessageBus {
     public static final String NOTIFICATION_QUEUE = "notification";
     public static final String REPORT_QUEUE = "report";
     public static final String EVENT_TYPE_ATTRIBUTE = "eventType";
+    public static final Duration VISIBILITY_TIMEOUT = Duration.ofSeconds(2);
 
     private static final Map<String, List<String>> SUBSCRIPTIONS = Map.of(
             SUPPLY_QUEUE, List.of("OrderPlaced"),
@@ -28,7 +29,6 @@ public final class MessageBus {
             REPORT_QUEUE, List.of("OrderAccepted", "ReportRequested"));
     private static final int MAX_MESSAGES_PER_RECEIVE = 10;
     private static final String DEAD_LETTER_SUFFIX = "-dlq";
-    private static final String VISIBILITY_TIMEOUT_SECONDS = "2";
     private static final int MAX_RECEIVE_COUNT = 2;
 
     private static final MessageBus INSTANCE = new MessageBus();
@@ -101,15 +101,15 @@ public final class MessageBus {
                 && "0".equals(attributes.get(QueueAttributeName.APPROXIMATE_NUMBER_OF_MESSAGES_NOT_VISIBLE));
     }
 
-    public void setVisibilityTimeout(String queueName, Duration visibilityTimeout) {
+    public void setMaxReceiveCount(String queueName, int maxReceiveCount) {
+        var deadLetterArn = queueArn(queueUrls.get(deadLetterQueue(queueName)));
         sqsClient.setQueueAttributes(request -> request
                 .queueUrl(queueUrls.get(queueName))
-                .attributes(Map.of(QueueAttributeName.VISIBILITY_TIMEOUT,
-                        String.valueOf(visibilityTimeout.toSeconds()))));
+                .attributes(Map.of(QueueAttributeName.REDRIVE_POLICY, redrivePolicy(deadLetterArn, maxReceiveCount))));
     }
 
-    public void resetVisibilityTimeout(String queueName) {
-        setVisibilityTimeout(queueName, Duration.ofSeconds(Long.parseLong(VISIBILITY_TIMEOUT_SECONDS)));
+    public void resetMaxReceiveCount(String queueName) {
+        setMaxReceiveCount(queueName, MAX_RECEIVE_COUNT);
     }
 
     public void purge(String queueName) {
@@ -137,8 +137,8 @@ public final class MessageBus {
 
     private String subscribe(String queueName, List<String> eventTypes, String deadLetterArn) {
         var queueUrl = createQueue(queueName, Map.of(
-                QueueAttributeName.VISIBILITY_TIMEOUT, VISIBILITY_TIMEOUT_SECONDS,
-                QueueAttributeName.REDRIVE_POLICY, redrivePolicy(deadLetterArn)));
+                QueueAttributeName.VISIBILITY_TIMEOUT, String.valueOf(VISIBILITY_TIMEOUT.toSeconds()),
+                QueueAttributeName.REDRIVE_POLICY, redrivePolicy(deadLetterArn, MAX_RECEIVE_COUNT)));
         snsClient.subscribe(request -> request
                 .topicArn(topicArn)
                 .protocol("sqs")
@@ -168,8 +168,8 @@ public final class MessageBus {
                 .build();
     }
 
-    private static String redrivePolicy(String deadLetterArn) {
-        return "{\"deadLetterTargetArn\":\"%s\",\"maxReceiveCount\":%d}".formatted(deadLetterArn, MAX_RECEIVE_COUNT);
+    private static String redrivePolicy(String deadLetterArn, int maxReceiveCount) {
+        return "{\"deadLetterTargetArn\":\"%s\",\"maxReceiveCount\":%d}".formatted(deadLetterArn, maxReceiveCount);
     }
 
     private static String filterPolicy(List<String> eventTypes) {
