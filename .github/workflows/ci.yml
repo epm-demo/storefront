@@ -17,6 +17,40 @@ jobs:
     with:
       build-image: ${{ github.event_name == 'push' }}
 
+  push-image:
+    name: Push image to ECR
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: push-image-develop
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: container-image
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_ECR_PUSH_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Log in to ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+      - name: Push tested image
+        env:
+          IMAGE: ${{ steps.ecr.outputs.registry }}/${{ vars.ECR_REPOSITORY }}
+          TAG: ${{ github.sha }}
+        run: |
+          docker load --input jib-image.tar
+          docker tag storefront:ci "${IMAGE}:${TAG}"
+          docker tag storefront:ci "${IMAGE}:latest"
+          docker push "${IMAGE}:${TAG}"
+          docker push "${IMAGE}:latest"
+
   deploy-dev:
     name: Deploy to development (disabled until the development environment exists)
     if: false && github.event_name == 'push' && github.ref == 'refs/heads/develop'
