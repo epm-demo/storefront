@@ -9,8 +9,10 @@ import static org.mockito.Mockito.when;
 
 import com.platform.storefront.config.CognitoProperties;
 import com.platform.storefront.domain.client.ClientItem;
+import com.platform.storefront.domain.outbox.OutboxItem;
 import com.platform.storefront.repositories.ClientRepository;
 import com.platform.storefront.service.payload.ClientChangedPayload;
+import java.time.Instant;
 import java.util.UUID;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
@@ -42,6 +44,7 @@ class ClientRegistrationServiceTest {
     private static final String NAME = "Corner Shop";
     private static final String NEW_SUBJECT = "6a1f0c3e-5b7d-4e92-a8c4-0d2e6f8b1a35";
     private static final String EXISTING_SUBJECT = "d9b3e5f7-1a2c-4d6e-8f0a-3c5e7a9b1d24";
+    private static final OutboxItem OUTBOX_ITEM = new OutboxItem("outbox-1", "ClientLoginLinked", "{}", Instant.EPOCH);
 
     @Mock
     private CognitoIdentityProviderClient cognito;
@@ -52,22 +55,36 @@ class ClientRegistrationServiceTest {
     @Spy
     private CognitoProperties cognitoProperties = new CognitoProperties(USER_POOL_ID);
 
+    @Mock
+    private ClientLoginLinkedEvents loginLinkedEvents;
+
     @InjectMocks
     private ClientRegistrationService service;
 
     @Test
     void register_shouldStoreClientLinkedToNewLogin_whenLoginCreated() {
         givenCreatedLogin(subject(NEW_SUBJECT));
+        givenLoginLinkedEvent(NEW_SUBJECT);
 
         service.register(client());
 
-        verify(clientRepository)
-                .save(new ClientItem(CLIENT_ID.toString(), EMAIL, NAME, PRICE_TYPE_ID.toString(), NEW_SUBJECT));
+        verify(clientRepository).saveWithOutbox(linkedClient(NEW_SUBJECT), OUTBOX_ITEM);
+    }
+
+    @Test
+    void register_shouldStoreClientAndLoginLinkedEventTogether_whenLoginAlreadyExists() {
+        givenExistingLogin(subject(EXISTING_SUBJECT));
+        givenLoginLinkedEvent(EXISTING_SUBJECT);
+
+        service.register(client());
+
+        verify(clientRepository).saveWithOutbox(linkedClient(EXISTING_SUBJECT), OUTBOX_ITEM);
     }
 
     @Test
     void register_shouldCreateVerifiedLoginForClientEmail_whenClientIsNew() {
         givenCreatedLogin(subject(NEW_SUBJECT));
+        givenLoginLinkedEvent(NEW_SUBJECT);
 
         service.register(client());
 
@@ -80,18 +97,9 @@ class ClientRegistrationServiceTest {
     }
 
     @Test
-    void register_shouldStoreClientLinkedToExistingLogin_whenLoginAlreadyExists() {
-        givenExistingLogin(subject(EXISTING_SUBJECT));
-
-        service.register(client());
-
-        verify(clientRepository)
-                .save(new ClientItem(CLIENT_ID.toString(), EMAIL, NAME, PRICE_TYPE_ID.toString(), EXISTING_SUBJECT));
-    }
-
-    @Test
     void register_shouldLookUpLoginByEmail_whenLoginAlreadyExists() {
         givenExistingLogin(subject(EXISTING_SUBJECT));
+        givenLoginLinkedEvent(EXISTING_SUBJECT);
 
         service.register(client());
 
@@ -111,7 +119,7 @@ class ClientRegistrationServiceTest {
         assertThatThrownBy(() -> service.register(client()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Login of client %s has no subject", CLIENT_ID);
-        verify(clientRepository, never()).save(any());
+        verify(clientRepository, never()).saveWithOutbox(any(), any());
     }
 
     @Test
@@ -119,7 +127,7 @@ class ClientRegistrationServiceTest {
         givenExistingLogin(attribute("email", EMAIL));
 
         assertThatThrownBy(() -> service.register(client())).isInstanceOf(IllegalStateException.class);
-        verify(clientRepository, never()).save(any());
+        verify(clientRepository, never()).saveWithOutbox(any(), any());
     }
 
     @Test
@@ -128,7 +136,17 @@ class ClientRegistrationServiceTest {
         when(cognito.adminCreateUser(createUserRequest())).thenThrow(failure);
 
         assertThatThrownBy(() -> service.register(client())).isSameAs(failure);
-        verify(clientRepository, never()).save(any());
+        verify(clientRepository, never()).saveWithOutbox(any(), any());
+    }
+
+    private void givenLoginLinkedEvent(String subjectId) {
+        when(loginLinkedEvents.outboxItem(CLIENT_ID.toString(), subjectId)).thenReturn(OUTBOX_ITEM);
+    }
+
+    private static ClientItem linkedClient(String subjectId) {
+        var client = new ClientItem(CLIENT_ID.toString(), EMAIL, NAME, PRICE_TYPE_ID.toString(), subjectId);
+        client.setLoginLinkPublished(true);
+        return client;
     }
 
     private void givenCreatedLogin(AttributeType... attributes) {

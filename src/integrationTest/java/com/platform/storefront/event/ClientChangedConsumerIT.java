@@ -9,6 +9,7 @@ import static org.awaitility.Awaitility.await;
 
 import com.platform.storefront.domain.client.ClientItem;
 import com.platform.storefront.repositories.ClientRepository;
+import com.platform.storefront.support.DynamoDbTables;
 import com.platform.storefront.support.IntegrationTest;
 import java.util.Optional;
 import java.util.UUID;
@@ -41,7 +42,26 @@ class ClientChangedConsumerIT extends IntegrationTest {
         var login = awaitLogin();
         var client = awaitClientNamed(subjectOf(login), NAME);
 
-        assertThat(client).isEqualTo(new ClientItem(clientId, EMAIL, NAME, DEFAULT_PRICE_TYPE_ID, subjectOf(login)));
+        var expected = new ClientItem(clientId, EMAIL, NAME, DEFAULT_PRICE_TYPE_ID, subjectOf(login));
+        expected.setLoginLinkPublished(true);
+        assertThat(client).isEqualTo(expected);
+    }
+
+    @Test
+    void clientChanged_shouldStoreLoginLinkedEventWithClient_whenClientIsNew() {
+        publishEvent(envelope(CLIENT_CHANGED, clientChanged(clientId, NAME, EMAIL)));
+
+        var subjectId = subjectOf(awaitLogin());
+        awaitClientNamed(subjectId, NAME);
+
+        assertThat(tables.items(DynamoDbTables.OUTBOX))
+                .singleElement()
+                .satisfies(item -> {
+                    assertThat(item.get("eventType").s()).isEqualTo("ClientLoginLinked");
+                    var envelope = jsonMapper.readTree(item.get("envelope").s());
+                    assertThat(envelope.get("payload").get("clientId").asString()).isEqualTo(clientId);
+                    assertThat(envelope.get("payload").get("subjectId").asString()).isEqualTo(subjectId);
+                });
     }
 
     @Test

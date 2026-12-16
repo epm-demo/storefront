@@ -1,6 +1,5 @@
 package com.platform.storefront.domain.client;
 
-import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbBean;
@@ -9,7 +8,6 @@ import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbSecon
 
 @Data
 @NoArgsConstructor
-@AllArgsConstructor
 @DynamoDbBean
 public class ClientItem {
 
@@ -20,6 +18,15 @@ public class ClientItem {
     private String name;
     private String priceTypeId;
     private String subjectId;
+    private Boolean loginLinkPublished;
+
+    public ClientItem(String clientId, String email, String name, String priceTypeId, String subjectId) {
+        this.clientId = clientId;
+        this.email = email;
+        this.name = name;
+        this.priceTypeId = priceTypeId;
+        this.subjectId = subjectId;
+    }
 
     @DynamoDbPartitionKey
     public String getClientId() {
