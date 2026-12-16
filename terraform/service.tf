@@ -116,6 +116,10 @@ resource "aws_ecs_service" "service" {
     container_port   = local.container_port
   }
 
+  lifecycle {
+    ignore_changes = [desired_count]
+  }
+
   depends_on = [
     aws_lb_listener_rule.service,
     aws_iam_role_policy.task,
