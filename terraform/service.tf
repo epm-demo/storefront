@@ -6,27 +6,29 @@ locals {
   jwt_issuer     = local.foundation["cognito/customers/issuer"]
 
   environment = {
-    SERVER_SERVLET_CONTEXT_PATH      = local.context_path
-    STOREFRONT_REDIS_HOST            = local.foundation["cache/endpoint"]
-    STOREFRONT_REDIS_PORT            = local.foundation["cache/port"]
-    SPRING_DATA_REDIS_SSL_ENABLED    = "true"
-    STOREFRONT_REDIS_CONNECT_TIMEOUT = "2s"
-    STOREFRONT_REDIS_TIMEOUT         = "1s"
-    STOREFRONT_AWS_ENDPOINT          = ""
-    STOREFRONT_AWS_REGION            = data.aws_region.current.region
-    STOREFRONT_AWS_ACCESS_KEY_ID     = ""
-    STOREFRONT_AWS_SECRET_ACCESS_KEY = ""
-    STOREFRONT_TOPIC_ARN             = local.foundation["sns/events-topic-arn"]
-    STOREFRONT_QUEUE_NAME            = aws_sqs_queue.events.name
-    STOREFRONT_TABLE_FOLDERS         = aws_dynamodb_table.folders.name
-    STOREFRONT_TABLE_PRODUCTS        = aws_dynamodb_table.products.name
-    STOREFRONT_TABLE_CLIENTS         = aws_dynamodb_table.clients.name
-    STOREFRONT_TABLE_ORDERS          = aws_dynamodb_table.orders.name
-    STOREFRONT_TABLE_OUTBOX          = aws_dynamodb_table.outbox.name
-    STOREFRONT_JWT_ISSUER_URI        = local.jwt_issuer
-    STOREFRONT_JWT_JWK_SET_URI       = "${local.jwt_issuer}/.well-known/jwks.json"
-    STOREFRONT_COGNITO_USER_POOL_ID  = local.foundation["cognito/customers/pool-id"]
-    JAVA_TOOL_OPTIONS                = "-XX:MaxRAMPercentage=75"
+    SERVER_SERVLET_CONTEXT_PATH       = local.context_path
+    STOREFRONT_REDIS_HOST             = local.foundation["cache/endpoint"]
+    STOREFRONT_REDIS_PORT             = local.foundation["cache/port"]
+    SPRING_DATA_REDIS_SSL_ENABLED     = "true"
+    STOREFRONT_REDIS_CONNECT_TIMEOUT  = "2s"
+    STOREFRONT_REDIS_TIMEOUT          = "1s"
+    STOREFRONT_AWS_ENDPOINT           = ""
+    STOREFRONT_AWS_REGION             = data.aws_region.current.region
+    STOREFRONT_AWS_ACCESS_KEY_ID      = ""
+    STOREFRONT_AWS_SECRET_ACCESS_KEY  = ""
+    STOREFRONT_TOPIC_ARN              = local.foundation["sns/events-topic-arn"]
+    STOREFRONT_QUEUE_NAME             = aws_sqs_queue.events.name
+    STOREFRONT_TABLE_FOLDERS          = aws_dynamodb_table.folders.name
+    STOREFRONT_TABLE_PRODUCTS         = aws_dynamodb_table.products.name
+    STOREFRONT_TABLE_CLIENTS          = aws_dynamodb_table.clients.name
+    STOREFRONT_TABLE_ORDERS           = aws_dynamodb_table.orders.name
+    STOREFRONT_TABLE_OUTBOX           = aws_dynamodb_table.outbox.name
+    STOREFRONT_JWT_ISSUER_URI         = local.jwt_issuer
+    STOREFRONT_JWT_JWK_SET_URI        = "${local.jwt_issuer}/.well-known/jwks.json"
+    STOREFRONT_COGNITO_USER_POOL_ID   = local.foundation["cognito/customers/pool-id"]
+    STOREFRONT_TRACING_EXPORT_ENABLED = "true"
+    STOREFRONT_TRACING_OTLP_ENDPOINT  = local.collector_otlp_traces_url
+    JAVA_TOOL_OPTIONS                 = "-XX:MaxRAMPercentage=60"
   }
 
   secrets = {
@@ -81,7 +83,7 @@ resource "aws_ecs_task_definition" "service" {
         awslogs-stream-prefix = "ecs"
       }
     }
-  }])
+  }, local.collector_container])
 }
 
 resource "aws_ecs_service" "service" {

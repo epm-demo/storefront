@@ -31,6 +31,9 @@ spring:
           poll-timeout: ${STOREFRONT_CONSUMER_WAIT_TIME:10s}
 
 management:
+  observations:
+    enable:
+      "[tasks.scheduled.execution]": false
   tracing:
     sampling:
       probability: ${STOREFRONT_TRACING_SAMPLING_PROBABILITY:1.0}
