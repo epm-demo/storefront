@@ -43,7 +43,7 @@ class ClientChangedConsumerIT extends IntegrationTest {
         var client = awaitClientNamed(subjectOf(login), NAME);
 
         var expected = new ClientItem(clientId, EMAIL, NAME, DEFAULT_PRICE_TYPE_ID, subjectOf(login));
-        expected.setLoginLinkPublished(true);
+        expected.setLoginLinkPublishedVersion(ClientItem.LOGIN_LINK_VERSION);
         assertThat(client).isEqualTo(expected);
     }
 

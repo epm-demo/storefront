@@ -145,7 +145,7 @@ class ClientRegistrationServiceTest {
 
     private static ClientItem linkedClient(String subjectId) {
         var client = new ClientItem(CLIENT_ID.toString(), EMAIL, NAME, PRICE_TYPE_ID.toString(), subjectId);
-        client.setLoginLinkPublished(true);
+        client.setLoginLinkPublishedVersion(ClientItem.LOGIN_LINK_VERSION);
         return client;
     }
 
