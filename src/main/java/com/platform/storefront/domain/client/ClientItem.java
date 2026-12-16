@@ -12,13 +12,14 @@ import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbSecon
 public class ClientItem {
 
     public static final String BY_SUBJECT_INDEX = "by-subject";
+    public static final int LOGIN_LINK_VERSION = 1;
 
     private String clientId;
     private String email;
     private String name;
     private String priceTypeId;
     private String subjectId;
-    private Boolean loginLinkPublished;
+    private Integer loginLinkPublishedVersion;
 
     public ClientItem(String clientId, String email, String name, String priceTypeId, String subjectId) {
         this.clientId = clientId;

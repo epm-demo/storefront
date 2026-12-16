@@ -4,6 +4,7 @@ import static com.platform.storefront.support.ItemFixtures.client;
 import static com.platform.storefront.support.ItemFixtures.outbox;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.platform.storefront.domain.client.ClientItem;
 import com.platform.storefront.support.DynamoDbTables;
 import com.platform.storefront.support.IntegrationTest;
 import java.util.concurrent.Callable;
@@ -55,7 +56,7 @@ class ClientRepositoryIT extends IntegrationTest {
     void findLoginLinkNotPublished_shouldReturnOnlyUnmarkedClients_whenSomeAreMarked() {
         var unmarked = client(CLIENT_ID, SUBJECT_ID);
         var marked = client(OTHER_CLIENT_ID, "subject-2");
-        marked.setLoginLinkPublished(true);
+        marked.setLoginLinkPublishedVersion(ClientItem.LOGIN_LINK_VERSION);
         repository.save(unmarked);
         repository.save(marked);
 
@@ -73,7 +74,7 @@ class ClientRepositoryIT extends IntegrationTest {
 
         assertThat(applied).isTrue();
         assertThat(repository.findBySubject(SUBJECT_ID)).get().satisfies(client -> {
-            assertThat(client.getLoginLinkPublished()).isTrue();
+            assertThat(client.getLoginLinkPublishedVersion()).isEqualTo(ClientItem.LOGIN_LINK_VERSION);
             assertThat(client.getName()).isEqualTo(stored.getName());
         });
         assertThat(tables.items(DynamoDbTables.OUTBOX)).hasSize(1);
@@ -82,7 +83,7 @@ class ClientRepositoryIT extends IntegrationTest {
     @Test
     void markLoginLinkPublished_shouldStoreNothing_whenClientAlreadyMarked() {
         var stored = client(CLIENT_ID, SUBJECT_ID);
-        stored.setLoginLinkPublished(true);
+        stored.setLoginLinkPublishedVersion(ClientItem.LOGIN_LINK_VERSION);
         repository.save(stored);
 
         var applied = repository.markLoginLinkPublished(CLIENT_ID, outbox("ClientLoginLinked"));
@@ -126,5 +127,18 @@ class ClientRepositoryIT extends IntegrationTest {
 
         assertThat(repository.findBySubject(SUBJECT_ID)).contains(stored);
         assertThat(tables.items(DynamoDbTables.OUTBOX)).hasSize(1);
+    }
+
+    @Test
+    void markLoginLinkPublished_shouldApply_whenClientHoldsOlderVersion() {
+        var stored = client(CLIENT_ID, SUBJECT_ID);
+        stored.setLoginLinkPublishedVersion(ClientItem.LOGIN_LINK_VERSION - 1);
+        repository.save(stored);
+
+        assertThat(repository.findLoginLinkNotPublished()).containsExactly(stored);
+        var applied = repository.markLoginLinkPublished(CLIENT_ID, outbox("ClientLoginLinked"));
+
+        assertThat(applied).isTrue();
+        assertThat(repository.findLoginLinkNotPublished()).isEmpty();
     }
 }

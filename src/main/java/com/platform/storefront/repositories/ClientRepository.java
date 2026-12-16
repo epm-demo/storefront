@@ -13,6 +13,7 @@ import software.amazon.awssdk.enhanced.dynamodb.Expression;
 import software.amazon.awssdk.enhanced.dynamodb.model.QueryConditional;
 import software.amazon.awssdk.enhanced.dynamodb.model.QueryEnhancedRequest;
 import software.amazon.awssdk.enhanced.dynamodb.model.TransactUpdateItemEnhancedRequest;
+import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
 import software.amazon.awssdk.services.dynamodb.model.CancellationReason;
 import software.amazon.awssdk.services.dynamodb.model.TransactionCanceledException;
 
@@ -21,10 +22,13 @@ import software.amazon.awssdk.services.dynamodb.model.TransactionCanceledExcepti
 public class ClientRepository {
 
     private static final Expression LOGIN_LINK_NOT_PUBLISHED = Expression.builder()
-            .expression("attribute_not_exists(loginLinkPublished)")
+            .expression("attribute_not_exists(loginLinkPublishedVersion) OR loginLinkPublishedVersion < :version")
+            .putExpressionValue(":version", AttributeValue.fromN(String.valueOf(ClientItem.LOGIN_LINK_VERSION)))
             .build();
     private static final Expression EXISTING_CLIENT_NOT_PUBLISHED = Expression.builder()
-            .expression("attribute_exists(clientId) AND attribute_not_exists(loginLinkPublished)")
+            .expression("attribute_exists(clientId) AND (attribute_not_exists(loginLinkPublishedVersion)"
+                    + " OR loginLinkPublishedVersion < :version)")
+            .putExpressionValue(":version", AttributeValue.fromN(String.valueOf(ClientItem.LOGIN_LINK_VERSION)))
             .build();
     private static final String CONDITION_FAILED = "ConditionalCheckFailed";
 
@@ -51,7 +55,7 @@ public class ClientRepository {
     public boolean markLoginLinkPublished(String clientId, OutboxItem outboxItem) {
         var published = new ClientItem();
         published.setClientId(clientId);
-        published.setLoginLinkPublished(true);
+        published.setLoginLinkPublishedVersion(ClientItem.LOGIN_LINK_VERSION);
         var update = TransactUpdateItemEnhancedRequest.builder(ClientItem.class)
                 .item(published)
                 .ignoreNulls(true)
