@@ -20,8 +20,12 @@ public class OutboxWriter {
     private final CurrentTraceparent currentTraceparent;
 
     public OutboxItem envelope(String eventType, Object payload) {
+        return envelope(UUID.randomUUID(), eventType, payload);
+    }
+
+    public OutboxItem envelope(UUID eventId, String eventType, Object payload) {
         var now = clock.instant();
-        var envelope = new EventEnvelope<>(UUID.randomUUID(), eventType, PAYLOAD_VERSION, now, payload);
+        var envelope = new EventEnvelope<>(eventId, eventType, PAYLOAD_VERSION, now, payload);
         var item = new OutboxItem(
                 UUID.randomUUID().toString(), eventType, jsonMapper.writeValueAsString(envelope), now);
         item.setTraceparent(currentTraceparent.value().orElse(null));

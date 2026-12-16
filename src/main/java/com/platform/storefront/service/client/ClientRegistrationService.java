@@ -24,12 +24,14 @@ public class ClientRegistrationService {
     private final CognitoIdentityProviderClient cognito;
     private final CognitoProperties cognitoProperties;
     private final ClientRepository clientRepository;
+    private final ClientLoginLinkedEvents loginLinkedEvents;
 
     public void register(ClientChangedPayload client) {
         var clientId = client.clientId().toString();
         var subjectId = subjectOf(loginAttributes(clientId, client.email()), clientId);
-        clientRepository.save(
-                new ClientItem(clientId, client.email(), client.name(), client.priceTypeId().toString(), subjectId));
+        var item = new ClientItem(clientId, client.email(), client.name(), client.priceTypeId().toString(), subjectId);
+        item.setLoginLinkPublished(true);
+        clientRepository.saveWithOutbox(item, loginLinkedEvents.outboxItem(clientId, subjectId));
         log.atInfo()
                 .addKeyValue("event", LogEvent.CLIENT_REGISTERED)
                 .addKeyValue("clientId", clientId)
