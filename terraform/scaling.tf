@@ -23,7 +23,7 @@ resource "aws_appautoscaling_policy" "cpu" {
 
   target_tracking_scaling_policy_configuration {
     target_value       = local.cpu_target_percent
-    scale_out_cooldown = 60
+    scale_out_cooldown = 150
     scale_in_cooldown  = 60
 
     predefined_metric_specification {
