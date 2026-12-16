@@ -95,6 +95,12 @@ data "aws_iam_policy_document" "task" {
     actions   = ["cognito-idp:AdminCreateUser", "cognito-idp:AdminGetUser"]
     resources = [local.foundation["cognito/customers/pool-arn"]]
   }
+
+  statement {
+    sid       = "WriteTraces"
+    actions   = ["xray:PutTraceSegments"]
+    resources = ["*"]
+  }
 }
 
 resource "aws_iam_role_policy" "task" {
