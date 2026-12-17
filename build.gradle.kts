@@ -39,6 +39,7 @@ dependencies {
     implementation("io.awspring.cloud:spring-cloud-aws-starter-sqs")
     implementation("io.awspring.cloud:spring-cloud-aws-starter-sns")
     implementation("io.awspring.cloud:spring-cloud-aws-starter-dynamodb")
+    implementation("io.opentelemetry.instrumentation:opentelemetry-aws-sdk-2.2:2.34.0-alpha")
     implementation("software.amazon.awssdk:cognitoidentityprovider")
     implementation("software.amazon.awssdk:apache5-client")
     implementation("software.amazon.awssdk:netty-nio-client")

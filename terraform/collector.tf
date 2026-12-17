@@ -16,6 +16,13 @@ locals {
       memory_limiter     = { check_interval = "1s", limit_mib = 120, spike_limit_mib = 24 }
       resource_detection = { detectors = ["env", "ecs"], timeout = "2s", override = false }
       batch              = { timeout = "5s" }
+      transform = {
+        error_mode = "ignore"
+        trace_statements = [{
+          conditions = ["span.kind == SPAN_KIND_CONSUMER and span.attributes[\"messaging.system\"] == \"sqs\""]
+          statements = ["set(span.kind, SPAN_KIND_SERVER)", "delete_key(span.attributes, \"peer.service\")"]
+        }]
+      }
     }
     exporters = {
       otlp_http = {
@@ -32,7 +39,7 @@ locals {
       pipelines = {
         traces = {
           receivers  = ["otlp"]
-          processors = ["memory_limiter", "resource_detection", "batch"]
+          processors = ["memory_limiter", "transform", "resource_detection", "batch"]
           exporters  = ["otlp_http"]
         }
       }
