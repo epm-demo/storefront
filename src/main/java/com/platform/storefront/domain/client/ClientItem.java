@@ -12,7 +12,7 @@ import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbSecon
 public class ClientItem {
 
     public static final String BY_SUBJECT_INDEX = "by-subject";
-    public static final int LOGIN_LINK_VERSION = 1;
+    public static final int LOGIN_LINK_VERSION = 2;
 
     private String clientId;
     private String email;
