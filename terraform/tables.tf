@@ -13,6 +13,10 @@ resource "aws_dynamodb_table" "folders" {
     name = "folderId"
     type = "S"
   }
+
+  point_in_time_recovery {
+    enabled = true
+  }
 }
 
 resource "aws_dynamodb_table" "products" {
@@ -49,6 +53,10 @@ resource "aws_dynamodb_table" "products" {
       key_type       = "RANGE"
     }
   }
+
+  point_in_time_recovery {
+    enabled = true
+  }
 }
 
 resource "aws_dynamodb_table" "clients" {
@@ -75,6 +83,10 @@ resource "aws_dynamodb_table" "clients" {
       key_type       = "HASH"
     }
   }
+
+  point_in_time_recovery {
+    enabled = true
+  }
 }
 
 resource "aws_dynamodb_table" "orders" {
@@ -92,6 +104,10 @@ resource "aws_dynamodb_table" "orders" {
     name = "orderId"
     type = "S"
   }
+
+  point_in_time_recovery {
+    enabled = true
+  }
 }
 
 resource "aws_dynamodb_table" "outbox" {
@@ -102,5 +118,9 @@ resource "aws_dynamodb_table" "outbox" {
   attribute {
     name = "outboxId"
     type = "S"
+  }
+
+  point_in_time_recovery {
+    enabled = true
   }
 }
