@@ -28,6 +28,7 @@ locals {
     STOREFRONT_COGNITO_USER_POOL_ID   = local.foundation["cognito/customers/pool-id"]
     STOREFRONT_TRACING_EXPORT_ENABLED = "true"
     STOREFRONT_TRACING_OTLP_ENDPOINT  = local.collector_otlp_traces_url
+    STOREFRONT_CACHE_PRODUCT_PAGE_TTL = "30m"
     JAVA_TOOL_OPTIONS                 = "-XX:MaxRAMPercentage=60"
   }
 
