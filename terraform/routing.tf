@@ -5,6 +5,9 @@ resource "aws_lb_target_group" "service" {
   target_type          = "ip"
   vpc_id               = local.foundation["vpc/id"]
   deregistration_delay = 30
+  slow_start           = 120
+
+  load_balancing_algorithm_type = "round_robin"
 
   health_check {
     protocol            = "HTTP"
