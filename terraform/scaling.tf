@@ -31,26 +31,3 @@ resource "aws_appautoscaling_policy" "cpu" {
     }
   }
 }
-
-locals {
-  peak_capacity = {
-    before-peak = { schedule = "cron(10 0/2 * * ? *)", min_capacity = 2 }
-    after-peak  = { schedule = "cron(40 0/2 * * ? *)", min_capacity = 1 }
-  }
-}
-
-resource "aws_appautoscaling_scheduled_action" "peak" {
-  for_each = local.peak_capacity
-
-  name               = "${local.service_name}-${each.key}"
-  service_namespace  = aws_appautoscaling_target.service.service_namespace
-  scalable_dimension = aws_appautoscaling_target.service.scalable_dimension
-  resource_id        = aws_appautoscaling_target.service.resource_id
-  schedule           = each.value.schedule
-  timezone           = "UTC"
-
-  scalable_target_action {
-    min_capacity = each.value.min_capacity
-    max_capacity = aws_appautoscaling_target.service.max_capacity
-  }
-}
