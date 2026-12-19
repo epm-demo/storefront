@@ -12,8 +12,8 @@ resource "aws_lb_target_group" "service" {
   health_check {
     protocol            = "HTTP"
     port                = "traffic-port"
-    path                = "${local.context_path}/folders"
-    matcher             = "401"
+    path                = "${local.context_path}/actuator/health/readiness"
+    matcher             = "200"
     interval            = 10
     timeout             = 5
     healthy_threshold   = 2
