@@ -100,6 +100,14 @@ class RedisUnavailableIT extends IntegrationTest {
                 .contains(FOLDER_ID);
     }
 
+    @Test
+    void readiness_shouldReturn503_whenRedisUnreachable() {
+        var result = mvc.get().uri("/actuator/health/readiness").exchange();
+
+        assertThat(result).hasStatus(HttpStatus.SERVICE_UNAVAILABLE);
+        assertThat(result).bodyJson().extractingPath("$.status").isEqualTo("DOWN");
+    }
+
     private static int closedPort() {
         try (var socket = new ServerSocket(0)) {
             return socket.getLocalPort();

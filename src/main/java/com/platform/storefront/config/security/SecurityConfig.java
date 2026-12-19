@@ -23,7 +23,8 @@ public class SecurityConfig {
         var failureHandler = new KeySourceAwareFailureHandler(exceptionResolver);
         return http.csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(requests -> requests.anyRequest().authenticated())
+                .authorizeHttpRequests(
+                        requests -> ActuatorAccess.onlyReadinessOpen(requests).anyRequest().authenticated())
                 .oauth2ResourceServer(resourceServer -> resourceServer.jwt(Customizer.withDefaults())
                         .withObjectPostProcessor(withFailureHandler(failureHandler)))
                 .addFilterAfter(new UserMdcFilter(), BearerTokenAuthenticationFilter.class)
