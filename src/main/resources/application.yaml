@@ -31,6 +31,19 @@ spring:
           poll-timeout: ${STOREFRONT_CONSUMER_WAIT_TIME:10s}
 
 management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      show-components: never
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState, redisPing, dynamoDb
   observations:
     enable:
       "[tasks.scheduled.execution]": false

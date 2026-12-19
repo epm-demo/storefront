@@ -54,6 +54,17 @@ class DynamoDbUnavailableIT extends IntegrationTest {
         assertThat(body(result).get("detail").asString()).isEqualTo(UNAVAILABLE_DETAIL);
     }
 
+    @Test
+    void readiness_shouldReturn503WithinBound_whenDynamoDbUnreachable() {
+        var started = System.nanoTime();
+
+        var result = mvc.get().uri("/actuator/health/readiness").exchange();
+
+        assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(RESPONSE_BOUND);
+        assertThat(result).hasStatus(HttpStatus.SERVICE_UNAVAILABLE);
+        assertThat(result).bodyJson().extractingPath("$.status").isEqualTo("DOWN");
+    }
+
     private static int closedPort() {
         try (var socket = new ServerSocket(0)) {
             return socket.getLocalPort();
