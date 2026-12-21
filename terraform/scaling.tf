@@ -1,5 +1,5 @@
 locals {
-  cpu_target_percent = 30
+  cpu_target_percent = 40
 }
 
 resource "aws_appautoscaling_target" "service" {
