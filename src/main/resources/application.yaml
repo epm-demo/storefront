@@ -113,6 +113,8 @@ storefront:
     client-ttl: ${STOREFRONT_CACHE_CLIENT_TTL:60s}
     product-page-ttl: ${STOREFRONT_CACHE_PRODUCT_PAGE_TTL:10m}
     product-page-ttl-jitter: ${STOREFRONT_CACHE_PRODUCT_PAGE_TTL_JITTER:0.1}
+    missing-folder-ttl: ${STOREFRONT_CACHE_MISSING_FOLDER_TTL:5s}
+    missing-folder-max-size: ${STOREFRONT_CACHE_MISSING_FOLDER_MAX_SIZE:10000}
   ai:
     model: ${STOREFRONT_AI_MODEL:claude-haiku-5-5}
     thinking: ${STOREFRONT_AI_THINKING:off}

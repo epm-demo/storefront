@@ -20,6 +20,10 @@ public class FolderService {
         return folderRepository.findAll();
     }
 
+    public boolean exists(String folderId) {
+        return folderRepository.exists(folderId);
+    }
+
     public FolderChain ensureChain(String parentId, List<String> segments) {
         if (segments.isEmpty()) {
             throw new IllegalArgumentException("A folder chain needs at least one segment under " + parentId);

@@ -1,6 +1,7 @@
 package com.platform.storefront.service.catalog;
 
 import com.platform.storefront.cache.FolderTreeCache;
+import com.platform.storefront.cache.MissingFolderCache;
 import com.platform.storefront.cache.ProductPageCache;
 import com.platform.storefront.domain.product.ProductItem;
 import com.platform.storefront.logging.LogEvent;
@@ -22,6 +23,7 @@ public class ProductCatalogService {
     private final ProductPlacementAdvisor placementAdvisor;
     private final ProductPageCache productPageCache;
     private final FolderTreeCache folderTreeCache;
+    private final MissingFolderCache missingFolderCache;
 
     public void apply(ProductChangedPayload change) {
         productRepository.find(change.productId().toString())
@@ -74,6 +76,7 @@ public class ProductCatalogService {
         var chain = folderService.ensureChain(proposed.parentFolderId(), proposed.segments());
         if (chain.created()) {
             folderTreeCache.invalidate();
+            missingFolderCache.invalidate();
         }
         return chain.folderId();
     }

@@ -6,6 +6,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.platform.storefront.cache.FolderTreeCache;
+import com.platform.storefront.cache.MissingFolderCache;
 import com.platform.storefront.domain.client.ClientItem;
 import com.platform.storefront.service.catalog.ProductPlacementAdvisor;
 import java.io.UnsupportedEncodingException;
@@ -53,6 +54,9 @@ public abstract class IntegrationTest {
     @Autowired
     private FolderTreeCache folderTreeCache;
 
+    @Autowired
+    private MissingFolderCache missingFolderCache;
+
     protected final MessageBus bus = MessageBus.instance();
 
     protected final DynamoDbTables tables = DynamoDbTables.instance();
@@ -98,6 +102,7 @@ public abstract class IntegrationTest {
         tables.truncate();
         redisStore.flushAll();
         clearFolderTreeCache();
+        missingFolderCache.invalidate();
         cognito.deleteAllUsers();
     }
 

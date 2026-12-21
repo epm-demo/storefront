@@ -219,7 +219,8 @@ class ProductPageCacheTest {
     }
 
     private ProductPageCache cacheWith(Duration productPageTtl, double jitter) {
-        var properties = new CacheProperties(Duration.ofMinutes(1), Duration.ofMinutes(1), productPageTtl, jitter);
+        var properties = new CacheProperties(Duration.ofMinutes(1), Duration.ofMinutes(1), productPageTtl, jitter,
+                Duration.ofSeconds(5), 10_000);
         return new ProductPageCache(redis, JsonMapper.builder().build(), properties, random);
     }
 
