@@ -15,6 +15,7 @@ import com.platform.storefront.cache.CachedFolder;
 import com.platform.storefront.cache.CachedPage;
 import com.platform.storefront.cache.CachedProduct;
 import com.platform.storefront.cache.FolderTreeCache;
+import com.platform.storefront.cache.MissingFolderCache;
 import com.platform.storefront.cache.PageLoadCoalescer;
 import com.platform.storefront.cache.PageLookup;
 import com.platform.storefront.cache.ProductPageCache;
@@ -58,6 +59,9 @@ class CatalogServiceTest {
     private FolderTreeCache folderTreeCache;
 
     @Mock
+    private MissingFolderCache missingFolderCache;
+
+    @Mock
     private ProductPageCache productPageCache;
 
     @Mock
@@ -99,6 +103,7 @@ class CatalogServiceTest {
     void folderProducts_shouldThrowNotFound_whenFolderNotInTree() {
         givenClient();
         givenTree(new CachedFolder(UUID.randomUUID(), "Other", List.of()));
+        givenMissingInStore();
 
         assertThatThrownBy(() -> catalogService.folderProducts(FOLDER_ID, LIMIT, Optional.empty()))
                 .isInstanceOf(ResourceNotFoundException.class);
@@ -235,6 +240,7 @@ class CatalogServiceTest {
             return loader.get();
         });
         when(folderService.readTree()).thenReturn(List.of());
+        givenMissingInStore();
 
         assertThatThrownBy(() -> catalogService.folderProducts(FOLDER_ID, LIMIT, Optional.empty()))
                 .isInstanceOf(ResourceNotFoundException.class);
@@ -297,6 +303,10 @@ class CatalogServiceTest {
 
     private void givenClient() {
         when(callerResolver.currentClient()).thenReturn(client(UUID.randomUUID().toString(), PRICE_TYPE));
+    }
+
+    private void givenMissingInStore() {
+        when(missingFolderCache.isMissing(eq(FOLDER_ID), any())).thenReturn(true);
     }
 
     private void givenTree(CachedFolder... folders) {

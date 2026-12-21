@@ -14,6 +14,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.platform.storefront.cache.FolderTreeCache;
+import com.platform.storefront.cache.MissingFolderCache;
 import com.platform.storefront.cache.ProductPageCache;
 import com.platform.storefront.config.CacheProperties;
 import com.platform.storefront.domain.folder.FolderItem;
@@ -74,6 +75,9 @@ class ProductCatalogServiceTest {
 
     @Mock
     private FolderTreeCache folderTreeCache;
+
+    @Mock
+    private MissingFolderCache missingFolderCache;
 
     @InjectMocks
     private ProductCatalogService service;
@@ -364,10 +368,11 @@ class ProductCatalogServiceTest {
         var redis = mock(StringRedisTemplate.class);
         when(redis.delete(anyString())).thenThrow(new RedisConnectionFailureException("down"));
         var cache = new ProductPageCache(redis, JsonMapper.builder().build(),
-                new CacheProperties(Duration.ofMinutes(1), Duration.ofMinutes(1), Duration.ofMinutes(5), 0.0),
+                new CacheProperties(Duration.ofMinutes(1), Duration.ofMinutes(1), Duration.ofMinutes(5), 0.0,
+                        Duration.ofSeconds(5), 10_000),
                 RandomGenerator.getDefault());
         var serviceWithFailingCache = new ProductCatalogService(productRepository, folderService, placementAdvisor,
-                cache, folderTreeCache);
+                cache, folderTreeCache, missingFolderCache);
         givenNewProductPlacedIn(existingFolderPlacement());
 
         serviceWithFailingCache.apply(change(1, true));

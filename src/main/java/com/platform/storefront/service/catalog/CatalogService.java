@@ -3,6 +3,7 @@ package com.platform.storefront.service.catalog;
 import com.platform.storefront.cache.CachedFolder;
 import com.platform.storefront.cache.CachedPage;
 import com.platform.storefront.cache.FolderTreeCache;
+import com.platform.storefront.cache.MissingFolderCache;
 import com.platform.storefront.cache.PageLoadCoalescer;
 import com.platform.storefront.cache.PageLookup;
 import com.platform.storefront.cache.ProductPageCache;
@@ -25,6 +26,7 @@ public class CatalogService {
 
     private final FolderService folderService;
     private final FolderTreeCache folderTreeCache;
+    private final MissingFolderCache missingFolderCache;
     private final ProductPageCache productPageCache;
     private final PageLoadCoalescer pageLoadCoalescer;
     private final ProductRepository productRepository;
@@ -38,9 +40,7 @@ public class CatalogService {
 
     public ProductPageDto folderProducts(UUID folderId, int limit, Optional<String> cursor) {
         var client = callerResolver.currentClient();
-        if (!FolderTrees.contains(loadTree(), folderId)) {
-            throw new ResourceNotFoundException("Folder", folderId.toString());
-        }
+        requireFolder(folderId);
         return firstPageWithItems(folderId.toString(), limit, cursor, client.getPriceTypeId());
     }
 
@@ -55,6 +55,24 @@ public class CatalogService {
 
     private void requireKnownCaller() {
         callerResolver.currentClient();
+    }
+
+    private void requireFolder(UUID folderId) {
+        if (!FolderTrees.contains(loadTree(), folderId) && !isStored(folderId)) {
+            throw new ResourceNotFoundException("Folder", folderId.toString());
+        }
+    }
+
+    private boolean isStored(UUID folderId) {
+        return !missingFolderCache.isMissing(folderId, this::isStoredWithTreeRefresh);
+    }
+
+    private boolean isStoredWithTreeRefresh(UUID folderId) {
+        var stored = folderService.exists(folderId.toString());
+        if (stored) {
+            folderTreeCache.invalidate();
+        }
+        return stored;
     }
 
     private List<CachedFolder> loadTree() {
