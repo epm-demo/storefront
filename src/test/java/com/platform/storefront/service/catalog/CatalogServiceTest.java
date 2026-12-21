@@ -9,8 +9,10 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.github.benmanes.caffeine.cache.Ticker;
 import com.platform.storefront.cache.CachedFolder;
 import com.platform.storefront.cache.CachedPage;
 import com.platform.storefront.cache.CachedProduct;
@@ -19,6 +21,7 @@ import com.platform.storefront.cache.MissingFolderCache;
 import com.platform.storefront.cache.PageLoadCoalescer;
 import com.platform.storefront.cache.PageLookup;
 import com.platform.storefront.cache.ProductPageCache;
+import com.platform.storefront.config.CacheProperties;
 import com.platform.storefront.domain.product.ProductItem;
 import com.platform.storefront.dto.FolderTreeDto;
 import com.platform.storefront.dto.ProductDto;
@@ -30,6 +33,7 @@ import com.platform.storefront.service.client.CallerResolver;
 import com.platform.storefront.service.exceptions.ResourceNotFoundException;
 import com.platform.storefront.service.exceptions.UnknownCallerException;
 import com.platform.storefront.service.folder.FolderService;
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -107,6 +111,70 @@ class CatalogServiceTest {
 
         assertThatThrownBy(() -> catalogService.folderProducts(FOLDER_ID, LIMIT, Optional.empty()))
                 .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void folderProducts_shouldNotAskStore_whenFolderInTree() {
+        givenClient();
+        givenTree(new CachedFolder(FOLDER_ID, "Oils", List.of()));
+        givenEmptyCachedPage();
+
+        catalogService.folderProducts(FOLDER_ID, LIMIT, Optional.empty());
+
+        verify(folderService, never()).exists(any());
+        verifyNoInteractions(missingFolderCache);
+    }
+
+    @Test
+    void folderProducts_shouldServePage_whenFolderOnlyInStore() {
+        givenClient();
+        givenTree(new CachedFolder(UUID.randomUUID(), "Other", List.of()));
+        when(folderService.exists(FOLDER_ID.toString())).thenReturn(true);
+        var dto = givenEmptyCachedPage();
+
+        var result = serviceWithRealMissingFolderCache().folderProducts(FOLDER_ID, LIMIT, Optional.empty());
+
+        assertThat(result).isSameAs(dto);
+    }
+
+    @Test
+    void folderProducts_shouldEvictFolderTree_whenFolderOnlyInStore() {
+        givenClient();
+        givenTree(new CachedFolder(UUID.randomUUID(), "Other", List.of()));
+        when(folderService.exists(FOLDER_ID.toString())).thenReturn(true);
+        givenEmptyCachedPage();
+
+        serviceWithRealMissingFolderCache().folderProducts(FOLDER_ID, LIMIT, Optional.empty());
+
+        verify(folderTreeCache).invalidate();
+    }
+
+    @Test
+    void folderProducts_shouldThrowFolderNotFoundAndKeepTree_whenFolderNotInStore() {
+        givenClient();
+        givenTree(new CachedFolder(UUID.randomUUID(), "Other", List.of()));
+        when(folderService.exists(FOLDER_ID.toString())).thenReturn(false);
+        var service = serviceWithRealMissingFolderCache();
+
+        assertThatThrownBy(() -> service.folderProducts(FOLDER_ID, LIMIT, Optional.empty()))
+                .isInstanceOfSatisfying(ResourceNotFoundException.class, e -> assertThat(e.arguments())
+                        .containsExactly("Folder", FOLDER_ID.toString()));
+        verify(folderTreeCache, never()).invalidate();
+    }
+
+    @Test
+    void folderProducts_shouldThrowNotFoundWithoutStoreRead_whenMissCached() {
+        givenClient();
+        givenTree(new CachedFolder(UUID.randomUUID(), "Other", List.of()));
+        when(folderService.exists(FOLDER_ID.toString())).thenReturn(false);
+        var service = serviceWithRealMissingFolderCache();
+        assertThatThrownBy(() -> service.folderProducts(FOLDER_ID, LIMIT, Optional.empty()))
+                .isInstanceOf(ResourceNotFoundException.class);
+
+        assertThatThrownBy(() -> service.folderProducts(FOLDER_ID, LIMIT, Optional.empty()))
+                .isInstanceOfSatisfying(ResourceNotFoundException.class, e -> assertThat(e.arguments())
+                        .containsExactly("Folder", FOLDER_ID.toString()));
+        verify(folderService, times(1)).exists(FOLDER_ID.toString());
     }
 
     @Test
@@ -303,6 +371,23 @@ class CatalogServiceTest {
 
     private void givenClient() {
         when(callerResolver.currentClient()).thenReturn(client(UUID.randomUUID().toString(), PRICE_TYPE));
+    }
+
+    private ProductPageDto givenEmptyCachedPage() {
+        var cached = new CachedPage(List.of(), Optional.empty());
+        var dto = new ProductPageDto();
+        when(productPageCache.lookup(FOLDER_ID.toString(), LIMIT, Optional.empty()))
+                .thenReturn(new PageLookup.Hit(cached));
+        when(catalogMapper.toPageDto(cached, PRICE_TYPE)).thenReturn(dto);
+        return dto;
+    }
+
+    private CatalogService serviceWithRealMissingFolderCache() {
+        var properties = new CacheProperties(Duration.ofMinutes(1), Duration.ofMinutes(1), Duration.ofMinutes(5), 0.0,
+                Duration.ofSeconds(5), 10_000);
+        return new CatalogService(folderService, folderTreeCache, new MissingFolderCache(properties,
+                Ticker.systemTicker()), productPageCache, pageLoadCoalescer, productRepository, callerResolver,
+                catalogMapper);
     }
 
     private void givenMissingInStore() {

@@ -168,6 +168,28 @@ class ProductCatalogServiceTest {
     }
 
     @Test
+    void apply_shouldClearMissingFolderCache_whenFolderChainCreated() {
+        var segments = List.of("Oils");
+        givenNewProductPlacedIn(new Placement.NewFolderPlacement(STOREFRONT_NAME, DESCRIPTION, GROCERY_ID, segments));
+        when(folderService.ensureChain(GROCERY_ID, segments)).thenReturn(new FolderChain(NEW_FOLDER_ID, true));
+
+        service.apply(change(1, true));
+
+        verify(missingFolderCache).invalidate();
+    }
+
+    @Test
+    void apply_shouldKeepMissingFolderCache_whenFolderChainAlreadyExisted() {
+        var segments = List.of("Oils");
+        givenNewProductPlacedIn(new Placement.NewFolderPlacement(STOREFRONT_NAME, DESCRIPTION, GROCERY_ID, segments));
+        when(folderService.ensureChain(GROCERY_ID, segments)).thenReturn(new FolderChain(NEW_FOLDER_ID, false));
+
+        service.apply(change(1, true));
+
+        verifyNoInteractions(missingFolderCache);
+    }
+
+    @Test
     void apply_shouldRefreshInsteadOfCreatingFolders_whenProductAppearsBeforeFolderCreation() {
         var segments = List.of("Oils");
         when(productRepository.find(PRODUCT_ID.toString()))
